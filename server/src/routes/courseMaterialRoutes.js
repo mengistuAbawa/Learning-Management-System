@@ -64,6 +64,12 @@ router.get(
   ...validateParam("courseId", "course ID"),
   controller.listForCourse
 );
+router.get(
+  "/mine",
+  authenticate,
+  authorize("student"),
+  controller.listForStudent
+);
 router.post(
   "/courses/:courseId",
   authenticate,

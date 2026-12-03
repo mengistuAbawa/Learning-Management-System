@@ -37,7 +37,7 @@ const dashboardNavigation = {
           { label: "Browse courses", to: "/courses", icon: BookOpen },
           { label: "My courses", to: "/my-learning", icon: Activity },
           { label: "Continue learning", to: "/my-learning", icon: PlayCircle },
-          { label: "Course materials", to: "/my-learning", icon: FileText },
+          { label: "Course materials", to: "/my-learning#course-materials", icon: FileText },
           { label: "Video lessons", to: "/student-dashboard#videos", icon: Video },
           { label: "Learning progress", to: "/analytics", icon: ChartNoAxesCombined },
         ],

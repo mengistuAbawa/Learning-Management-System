@@ -161,6 +161,30 @@ async function listForCourse(req, res, next) {
   }
 }
 
+async function listForStudent(req, res, next) {
+  try {
+    const materials = await pool.query(
+      `SELECT cm.id, cm.course_id, cm.lesson_id, cm.title,
+              cm.original_filename, cm.media_type, cm.file_size, cm.created_at,
+              c.title AS course_title, l.title AS lesson_title,
+              m.title AS module_title
+       FROM course_materials cm
+       JOIN courses c ON c.id = cm.course_id
+       JOIN lessons l ON l.id = cm.lesson_id
+       JOIN modules m ON m.id = l.module_id
+       JOIN enrollments e ON e.course_id = cm.course_id
+       WHERE e.student_id = $1
+         AND e.status IN ('active', 'completed')
+         AND cm.status = 'published'
+       ORDER BY cm.created_at DESC, cm.id DESC`,
+      [req.user.id]
+    );
+    return res.json({ success: true, materials: materials.rows });
+  } catch (error) {
+    next(error);
+  }
+}
+
 async function create(req, res, next) {
   if (!req.file) return sendError(res, 400, "Choose a document to upload.");
   let storedPath = req.file.path;
@@ -385,6 +409,7 @@ module.exports = {
   extensionFor,
   listForLesson,
   listForCourse,
+  listForStudent,
   create,
   publish,
   remove,

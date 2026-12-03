@@ -1,17 +1,20 @@
 
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   BookOpen,
   CheckCircle2,
   CircleAlert,
   ClipboardCheck,
+  Download,
+  FileText,
   Clock3,
   GraduationCap,
   RefreshCw,
 } from "lucide-react";
 import { getMyEnrollments } from "../services/enrollmentService";
 import { getMyQuizAttempts } from "../services/quizService";
+import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
 function ProgressBar({ value = 0 }) {
@@ -128,12 +131,26 @@ function CourseCard({ enrollment }) {
 
 export default function MyLearning() {
   const { user } = useAuth();
+  const { hash } = useLocation();
   const [enrollments, setEnrollments] = useState([]);
   const [quizAttempts, setQuizAttempts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [attemptsLoading, setAttemptsLoading] = useState(true);
   const [error, setError] = useState("");
   const [attemptsError, setAttemptsError] = useState("");
+  const [materials, setMaterials] = useState([]);
+  const [materialsLoading, setMaterialsLoading] = useState(true);
+  const [materialsError, setMaterialsError] = useState("");
+  const [downloadingMaterialId, setDownloadingMaterialId] = useState(null);
+
+  useEffect(() => {
+    if (hash === "#course-materials" && user?.role === "student") {
+      document.getElementById("course-materials")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }
+  }, [hash, user?.role]);
 
   const loadEnrollments = useCallback(async () => {
     setLoading(true);
@@ -164,6 +181,33 @@ export default function MyLearning() {
     }
 
     let current = true;
+    api.get("/course-materials/mine")
+      .then((response) => {
+        if (current) setMaterials(response.data.materials || []);
+      })
+      .catch((err) => {
+        if (current) {
+          setMaterialsError(
+            err.response?.data?.message ||
+              "Could not load your course materials."
+          );
+        }
+      })
+      .finally(() => {
+        if (current) setMaterialsLoading(false);
+      });
+
+    return () => {
+      current = false;
+    };
+  }, [user?.role]);
+
+  useEffect(() => {
+    if (user?.role !== "student") {
+      return;
+    }
+
+    let current = true;
     getMyQuizAttempts()
       .then((response) => {
         if (current) setQuizAttempts(response.attempts || []);
@@ -184,6 +228,32 @@ export default function MyLearning() {
       current = false;
     };
   }, [user?.role]);
+
+  async function downloadMaterial(material) {
+    setMaterialsError("");
+    setDownloadingMaterialId(String(material.id));
+    try {
+      const response = await api.get(
+        `/course-materials/${material.id}/download`,
+        { responseType: "blob" }
+      );
+      const objectUrl = URL.createObjectURL(response.data);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = material.original_filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+    } catch (downloadError) {
+      setMaterialsError(
+        downloadError.response?.data?.message ||
+          "Could not download this course material."
+      );
+    } finally {
+      setDownloadingMaterialId(null);
+    }
+  }
 
   const completedCount = enrollments.filter(
     (item) => item.enrollment_status === "completed"
@@ -285,6 +355,66 @@ export default function MyLearning() {
               />
             ))}
           </div>
+        )}
+
+        {user?.role === "student" && (
+          <section id="course-materials" className="mt-10 scroll-mt-6">
+            <header className="mb-4 flex items-center gap-3">
+              <FileText className="h-6 w-6 text-indigo-300" />
+              <div>
+                <h2 className="text-xl font-bold">Course materials</h2>
+                <p className="text-sm text-slate-400">
+                  Documents your instructors have shared with your enrolled courses.
+                </p>
+              </div>
+            </header>
+
+            {materialsError && (
+              <div role="alert" className="mb-4 rounded-xl border border-red-400/20 bg-red-500/10 p-4 text-sm text-red-200">
+                {materialsError}
+              </div>
+            )}
+
+            {materialsLoading ? (
+              <div className="rounded-xl border border-white/10 bg-slate-900 p-5 text-sm text-slate-400">
+                Loading course materials…
+              </div>
+            ) : materials.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-white/15 bg-slate-900/50 p-5 text-sm text-slate-400">
+                No materials have been sent to your enrolled courses yet.
+              </div>
+            ) : (
+              <ul className="space-y-3">
+                {materials.map((material) => (
+                  <li
+                    key={material.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-900 p-4"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-white">{material.title}</p>
+                      <p className="mt-1 text-sm text-slate-400">
+                        {material.course_title} · {material.module_title}: {material.lesson_title}
+                      </p>
+                      <p className="mt-1 truncate text-xs text-slate-500">
+                        {material.original_filename}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void downloadMaterial(material)}
+                      disabled={downloadingMaterialId === String(material.id)}
+                      className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      {downloadingMaterialId === String(material.id)
+                        ? "Preparing…"
+                        : "Download"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         )}
 
         {user?.role === "student" && (

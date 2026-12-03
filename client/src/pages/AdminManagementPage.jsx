@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity, AlertCircle, ArrowDownToLine, BookOpen, Check, ChevronLeft,
-  ChevronRight, CircleHelp, Clock3, Plus, RefreshCw, Search, ShieldCheck, Users,
+  ChevronRight, CircleHelp, Clock3, Plus, RefreshCw, Search, ShieldCheck, Trash2, Users,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import AdminWorkspace from "../components/AdminWorkspace";
@@ -415,6 +415,7 @@ export default function AdminManagementPage() {
           busy={busy}
           onStatus={(user) => runAction(`status-${user.id}`, () => api.patch(`/users/${user.id}/status`, { is_active: !user.is_active }), user.is_active ? "Account suspended." : "Account reactivated.")}
           onApproval={(user, approvalStatus, reason) => runAction(`approval-${user.id}`, () => api.patch(`/users/${user.role === "instructor" ? "instructors" : "students"}/${user.id}/approval`, { approval_status: approvalStatus, reason }), `Application ${approvalStatus}.`)}
+          onDelete={(user) => runAction(`delete-${user.id}`, () => api.delete(`/users/${user.id}`), "Account deleted.")}
           onPublish={(course, nextStatus) => runAction(`course-${course.id}`, () => api.patch(`/courses/${course.id}`, { status: nextStatus }), `Course ${nextStatus}.`)}
           onExport={() => downloadCsv(`${section}-page-${page}.csv`, rows)}
         />
@@ -444,7 +445,7 @@ function PeopleAcademicPanel(props) {
     status, setStatus, statuses, role, setRole,     expandedId, setExpandedId, courseCategory, setCourseCategory,
     courseInstructor, setCourseInstructor, courseCategories, instructorOptions,
     enrollmentOptions, manualEnrollment, setManualEnrollment, onManualEnrollment,
-    busy, onStatus, onApproval, onPublish, onExport,
+    busy, onStatus, onApproval, onDelete, onPublish, onExport,
   } = props;
   const [manualEnrollmentOpen, setManualEnrollmentOpen] = useState(false);
   const isPeople = ["students", "instructors", "approvals", "accounts"].includes(section);
@@ -557,7 +558,24 @@ function PeopleAcademicPanel(props) {
                       {section === "approvals" && row.approval_status === "pending" ? <div className="flex flex-wrap gap-2">
                         <button disabled={Boolean(busy)} onClick={() => onApproval(row, "approved")} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Approve</button>
                         <button disabled={Boolean(busy)} onClick={() => { const reason = window.prompt("Optional reason for rejection:"); if (reason !== null) onApproval(row, "rejected", reason.trim()); }} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 disabled:opacity-50">Reject</button>
-                      </div> : <button disabled={Boolean(busy)} onClick={() => { if (!row.is_active || window.confirm(`Suspend ${row.full_name}'s account? They will lose access immediately.`)) onStatus(row); }} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-50">{row.is_active ? "Suspend" : "Reactivate"}</button>}
+                      </div> : <div className="flex flex-wrap gap-2">
+                        <button disabled={Boolean(busy)} onClick={() => { if (!row.is_active || window.confirm(`Suspend ${row.full_name}'s account? They will lose access immediately.`)) onStatus(row); }} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-50">{row.is_active ? "Suspend" : "Reactivate"}</button>
+                        {["students", "instructors", "accounts"].includes(section) ? (
+                          <button
+                            type="button"
+                            disabled={Boolean(busy)}
+                            onClick={() => {
+                              if (window.confirm(`Delete ${row.full_name}'s account? This cannot be undone.`)) {
+                                onDelete(row);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Delete
+                          </button>
+                        ) : null}
+                      </div>}
                     </td>
                   </> : isCourses ? <>
                     <td className="max-w-xs px-4 py-4"><p className="font-semibold text-slate-900">{row.title}</p><p className="mt-1 line-clamp-2 text-xs text-slate-500">{row.description}</p></td>
