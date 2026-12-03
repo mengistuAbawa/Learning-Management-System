@@ -423,6 +423,8 @@ export default function CourseContent() {
   }, [courseId]);
 
   useEffect(() => {
+    // The loader owns request state and is also used by explicit refreshes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadPage();
   }, [loadPage, refreshKey]);
 
@@ -464,33 +466,31 @@ export default function CourseContent() {
     }
   }
 
-  async function removeModule(module) {
-    const confirmed = window.confirm(
-      `Delete "${module.title}" and all its lessons?`
-    );
+  const [confirmDelete, setConfirmDelete] = useState(null);
 
-    if (!confirmed) return;
+  async function removeModule(module) {
+    if (!module) return;
 
     try {
       await deleteModule(module.id);
       refresh("Module deleted successfully.");
     } catch (removeError) {
       setError(errorText(removeError));
+    } finally {
+      setConfirmDelete(null);
     }
   }
 
   async function removeLesson(lesson) {
-    const confirmed = window.confirm(
-      `Delete "${lesson.title}"? This may be restricted if learning records refer to it.`
-    );
-
-    if (!confirmed) return;
+    if (!lesson) return;
 
     try {
       await deleteLesson(lesson.id);
       refresh("Lesson deleted successfully.");
     } catch (removeError) {
       setError(errorText(removeError));
+    } finally {
+      setConfirmDelete(null);
     }
   }
 
@@ -1040,7 +1040,7 @@ export default function CourseContent() {
                           >
                             <Edit3 className="h-4 w-4" />
                           </ActionButton>
-                          <ActionButton danger onClick={() => removeModule(module)}>
+                          <ActionButton danger onClick={() => setConfirmDelete({ type: "module", item: module })}>
                             <Trash2 className="h-4 w-4" />
                           </ActionButton>
                         </div>
@@ -1126,7 +1126,7 @@ export default function CourseContent() {
                                       >
                                         <Edit3 className="h-4 w-4" />
                                       </ActionButton>
-                                      <ActionButton danger onClick={() => removeLesson(lesson)}>
+                                      <ActionButton danger onClick={() => setConfirmDelete({ type: "lesson", item: lesson })}>
                                         <Trash2 className="h-4 w-4" />
                                       </ActionButton>
                                     </div>
@@ -1252,7 +1252,7 @@ export default function CourseContent() {
                   {selectedLesson.video_url && (
                     <a
                       href={selectedLesson.video_url}
-                      target="_blank"
+                      target="_self"
                       rel="noreferrer"
                       className="mt-5 flex items-center gap-3 rounded-xl border border-white/10 bg-slate-950 p-4 hover:border-indigo-400/30"
                     >
@@ -1270,7 +1270,7 @@ export default function CourseContent() {
                   {selectedLesson.resource_url && (
                     <a
                       href={selectedLesson.resource_url}
-                      target="_blank"
+                      target="_self"
                       rel="noreferrer"
                       className="mt-3 flex items-center gap-3 rounded-xl border border-white/10 bg-slate-950 p-4 hover:border-indigo-400/30"
                     >
@@ -1390,6 +1390,43 @@ export default function CourseContent() {
           onClose={() => !saving && setEditor(null)}
           onSave={saveEditor}
         />
+      )}
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl">
+            <h3 className="text-xl font-bold text-white">
+              {confirmDelete.type === "module" ? "Delete module" : "Delete lesson"}
+            </h3>
+            <p className="mt-3 text-sm leading-6 text-slate-300">
+              {confirmDelete.type === "module"
+                ? `Delete "${confirmDelete.item.title}" and all of its lessons? This action cannot be undone.`
+                : `Delete "${confirmDelete.item.title}"? This may affect learning records and course progress.`}
+            </p>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(null)}
+                className="rounded-xl border border-white/10 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-white/5"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirmDelete.type === "module") {
+                    removeModule(confirmDelete.item);
+                  } else {
+                    removeLesson(confirmDelete.item);
+                  }
+                }}
+                className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-500"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );

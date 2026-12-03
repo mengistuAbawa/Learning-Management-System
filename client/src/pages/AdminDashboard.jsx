@@ -27,7 +27,6 @@ export default function AdminDashboard() {
   const [error, setError] = useState("");
   const [analytics, setAnalytics] = useState(null);
   const [systemHealth, setSystemHealth] = useState(null);
-  const [recentUsers, setRecentUsers] = useState([]);
 
   const firstName = user?.full_name?.trim().split(/\s+/)[0] || "Admin";
 
@@ -61,15 +60,6 @@ export default function AdminDashboard() {
           });
         }
 
-        // Load recent users (if endpoint exists)
-        try {
-          const response = await api.get("/users/recent", {
-            params: { limit: 10 },
-          });
-          setRecentUsers(response.data.users || []);
-        } catch {
-          setRecentUsers([]);
-        }
       } catch (err) {
         setError(
           err.response?.data?.message ||

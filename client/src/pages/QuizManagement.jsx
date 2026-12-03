@@ -59,6 +59,8 @@ export default function QuizManagement() {
   }, [courseId]);
 
   useEffect(() => {
+    // The loader owns request state and is also used by explicit refreshes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadQuizzes();
   }, [loadQuizzes]);
 

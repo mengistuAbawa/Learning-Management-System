@@ -5,6 +5,31 @@ import {
   getCertificateDetails,
 } from "../services/certificateService";
 import CertificatePreview from "../components/CertificatePreview";
+import Modal from "../components/Modal";
+import Button from "../components/Button";
+
+const PRINT_STYLES = `
+  @page { size: A4 landscape; margin: 0; }
+  @media print {
+    body { margin: 0; background: white; }
+    body * { visibility: hidden !important; }
+    [data-certificate-print],
+    [data-certificate-print] * { visibility: visible !important; }
+    [data-certificate-print] {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: white;
+    }
+    [data-certificate-print] > div {
+      width: 100%;
+      max-width: none;
+      box-shadow: none;
+    }
+  }
+`;
 
 /**
  * My Certificates Page
@@ -15,6 +40,7 @@ export default function MyCertificates() {
   const [certificates, setCertificates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [selectedCertificate, setSelectedCertificate] = useState(null);
   const [showPreview, setShowPreview] = useState(false);
 
@@ -44,7 +70,7 @@ export default function MyCertificates() {
       setSelectedCertificate(details);
       setShowPreview(true);
     } catch (err) {
-      alert(
+      setNotice(
         err.response?.data?.message ||
           "Unable to load certificate details."
       );
@@ -54,77 +80,40 @@ export default function MyCertificates() {
   function handleDownloadPDF() {
     if (!selectedCertificate) return;
 
-    // Create a new window for printing
-    const printWindow = window.open("", "_blank");
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Certificate - ${selectedCertificate.course_title}</title>
-          <style>
-            body {
-              margin: 0;
-              padding: 0;
-              font-family: 'Georgia', serif;
-              background: white;
-            }
-            @page {
-              size: A4 landscape;
-              margin: 0;
-            }
-            @media print {
-              body {
-                margin: 0;
-                padding: 0;
-              }
-            }
-            .certificate-container {
-              width: 100%;
-              height: 100vh;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              padding: 0;
-              box-sizing: border-box;
-            }
-          </style>
-        </head>
-        <body onload="window.print(); window.close();">
-          <div class="certificate-container">
-            <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">
-              <CertificatePreview />
-            </div>
-          </div>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
+    const message = "Use the browser print dialog to save this certificate as a PDF.";
+    setNotice(message);
+    window.print();
   }
 
   function handlePrint() {
     window.print();
   }
 
-  function handleShare() {
+  async function handleShare() {
     if (!selectedCertificate) return;
 
     const verificationUrl = `${window.location.origin}/verify-certificate/${selectedCertificate.certificate_code}`;
     const text = `I just earned a certificate in ${selectedCertificate.course_title} from LearnSphere LMS! Verify it here: ${verificationUrl}`;
 
-    if (navigator.share) {
-      navigator.share({
-        title: "LearnSphere Certificate",
-        text,
-      });
-    } else {
-      // Fallback: copy to clipboard
-      navigator.clipboard.writeText(verificationUrl);
-      alert("Verification URL copied to clipboard!");
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: "LearnSphere Certificate",
+          text,
+        });
+        return;
+      }
+
+      await navigator.clipboard.writeText(verificationUrl);
+      setNotice("Verification URL copied to clipboard.");
+    } catch (err) {
+      setNotice(err?.message || "Unable to share the verification URL.");
     }
   }
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 px-4 py-8 dark:from-slate-900 dark:to-slate-950 sm:px-6 lg:px-8">
+      <style>{PRINT_STYLES}</style>
       <div className="mx-auto max-w-6xl">
         {/* Header */}
         <div className="mb-8">
@@ -150,6 +139,12 @@ export default function MyCertificates() {
               <AlertCircle className="shrink-0 text-red-600 dark:text-red-400" size={20} />
               <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
             </div>
+          </div>
+        )}
+
+        {notice && (
+          <div className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300">
+            {notice}
           </div>
         )}
 
@@ -275,65 +270,35 @@ export default function MyCertificates() {
       </div>
 
       {/* Certificate Preview Modal */}
-      {showPreview && selectedCertificate && (
-        <div className="fixed inset-0 z-50 overflow-auto bg-black/50 p-4">
-          <div className="mx-auto max-w-4xl rounded-lg bg-white p-6 dark:bg-slate-950 sm:p-8">
-            {/* Modal Header */}
-            <div className="mb-6 flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
-                Certificate Preview
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowPreview(false)}
-                className="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="mb-6">
-              <CertificatePreview certificate={selectedCertificate} />
-            </div>
-
-            {/* Modal Actions */}
-            <div className="flex flex-wrap gap-3 border-t border-slate-200 pt-6 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={handlePrint}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-              >
-                <FileText size={16} />
-                Print
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadPDF}
-                className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
-              >
-                <Download size={16} />
-                Download PDF
-              </button>
-              <button
-                type="button"
-                onClick={handleShare}
-                className="inline-flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700"
-              >
-                <Share2 size={16} />
-                Share
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowPreview(false)}
-                className="ml-auto rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                Close
-              </button>
-            </div>
+      <Modal
+        open={showPreview && Boolean(selectedCertificate)}
+        title="Certificate Preview"
+        description="Review, print, or share your course certificate."
+        onClose={() => setShowPreview(false)}
+        size="xl"
+        footer={
+          <>
+            <Button variant="outline" onClick={handlePrint}>
+              <FileText size={16} />
+              Print
+            </Button>
+            <Button variant="success" onClick={handleDownloadPDF}>
+              <Download size={16} />
+              Download PDF
+            </Button>
+            <Button variant="primary" onClick={handleShare}>
+              <Share2 size={16} />
+              Share
+            </Button>
+          </>
+        }
+      >
+        {selectedCertificate && (
+          <div data-certificate-print>
+            <CertificatePreview certificate={selectedCertificate} />
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </main>
   );
 }

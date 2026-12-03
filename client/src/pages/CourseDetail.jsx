@@ -4,10 +4,7 @@ import {
   AlertCircle,
   ArrowLeft,
   BookOpen,
-  CheckCircle2,
-  Clock3,
   GraduationCap,
-  LoaderCircle,
   Play,
   Users,
   UserRound,
@@ -60,6 +57,8 @@ export default function CourseDetail() {
   }, [courseId]);
 
   useEffect(() => {
+    // The loader owns request state and is also used by the retry action.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadCourse();
   }, [loadCourse]);
 
@@ -130,8 +129,6 @@ export default function CourseDetail() {
     );
   }
 
-  const isEnrolled = isAuthenticated && user?.role === "student";
-  const isCompleted = isEnrolled; // Would need enrollment status to implement properly
   const isInstructor = isAuthenticated && (user?.role === "instructor" || user?.role === "admin");
 
   return (

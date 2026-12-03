@@ -6,6 +6,26 @@ This guide walks through testing the unified login system and three role-specifi
 
 ---
 
+## Automated quality gates (IEEE 730-informed)
+
+From the repository root, run the backend suite and frontend verification before
+releasing changes:
+
+```powershell
+npm --prefix server test
+npm --prefix client test
+npm --prefix client run lint
+npm --prefix client run build
+```
+
+The backend integration tests create and modify records. Configure them to use a
+reachable, isolated PostgreSQL test database with the required migrations; never
+point them at production data. Record the change under test, test environment,
+commands, and results when preparing a release. This is a lightweight
+IEEE 730-informed quality practice, not a claim of formal IEEE 730 conformance.
+
+---
+
 ## Prerequisites
 
 ### Running Services

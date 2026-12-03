@@ -12,13 +12,11 @@ import {
   Users,
   UserRound,
   Zap,
-  TrendingUp,
   Clock,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import NotificationBell from "../components/NotificationBell";
-import { getAnalyticsOverview } from "../services/analyticsService";
 import api from "../services/api";
 
 export default function InstructorDashboard() {
@@ -27,7 +25,6 @@ export default function InstructorDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [courses, setCourses] = useState([]);
-  const [analytics, setAnalytics] = useState(null);
   const [pendingSubmissions, setPendingSubmissions] = useState([]);
 
   const firstName = user?.full_name?.trim().split(/\s+/)[0] || "Instructor";
@@ -44,14 +41,6 @@ export default function InstructorDashboard() {
           setCourses(response.data.courses || []);
         } catch {
           setCourses([]);
-        }
-
-        // Load analytics
-        try {
-          const analyticsData = await getAnalyticsOverview();
-          setAnalytics(analyticsData);
-        } catch {
-          setAnalytics(null);
         }
 
         // Load pending submissions

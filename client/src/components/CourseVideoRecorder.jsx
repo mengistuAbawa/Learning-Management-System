@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import api from "../services/api";
+import ConfirmDialog from "./ConfirmDialog";
 
 const MIME_PREFERENCES = [
   "video/webm;codecs=vp9,opus",
@@ -73,6 +74,8 @@ export default function CourseVideoRecorder({ courses }) {
   });
   const [savingVideoId, setSavingVideoId] = useState(null);
   const [deletingVideoId, setDeletingVideoId] = useState(null);
+  const [videoToDelete, setVideoToDelete] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
   const selectedCourse = courses.find(
     (course) => String(course.id) === String(courseId)
   );
@@ -504,10 +507,8 @@ export default function CourseVideoRecorder({ courses }) {
   }
 
   async function deleteVideo(video) {
-    if (!window.confirm(`Delete "${video.title}"? This cannot be undone.`)) return;
-
     setDeletingVideoId(String(video.id));
-    setError("");
+    setDeleteError("");
     try {
       await api.delete(`/course-videos/${video.id}`);
       setVideos((current) =>
@@ -520,8 +521,11 @@ export default function CourseVideoRecorder({ courses }) {
       });
       setMessage("Video deleted.");
       if (String(editingVideoId) === String(video.id)) setEditingVideoId(null);
-    } catch (deleteError) {
-      setError(deleteError.response?.data?.message || "The video could not be deleted.");
+      setVideoToDelete(null);
+    } catch (requestError) {
+      setDeleteError(
+        requestError.response?.data?.message || "The video could not be deleted."
+      );
     } finally {
       setDeletingVideoId(null);
     }
@@ -1008,7 +1012,10 @@ export default function CourseVideoRecorder({ courses }) {
                       )}
                       <button
                         type="button"
-                        onClick={() => deleteVideo(video)}
+                        onClick={() => {
+                          setDeleteError("");
+                          setVideoToDelete(video);
+                        }}
                         disabled={deletingVideoId !== null || savingVideoId !== null}
                         aria-label={`Delete ${video.title}`}
                         className="inline-flex items-center gap-1 rounded-lg border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
@@ -1047,6 +1054,23 @@ export default function CourseVideoRecorder({ courses }) {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={Boolean(videoToDelete)}
+        title="Delete course video?"
+        description={
+          videoToDelete
+            ? `Delete "${videoToDelete.title}"? This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete video"
+        busy={deletingVideoId !== null}
+        error={deleteError}
+        onCancel={() => {
+          setDeleteError("");
+          setVideoToDelete(null);
+        }}
+        onConfirm={() => videoToDelete && void deleteVideo(videoToDelete)}
+      />
     </section>
   );
 }

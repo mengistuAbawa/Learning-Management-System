@@ -16,7 +16,6 @@ import {
   LoaderCircle,
   Plus,
   Search,
-  ShieldCheck,
   Trash2,
   Users,
   X,
@@ -585,6 +584,8 @@ export default function Courses() {
   }, [queryParams]);
 
   useEffect(() => {
+    // The loader owns request state and is reused after save operations.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadCourses();
   }, [loadCourses, refreshKey]);
 
@@ -654,8 +655,6 @@ export default function Courses() {
       setEditorOpen(false);
       setEditorCourse(null);
       setRefreshKey((key) => key + 1);
-    } catch (saveError) {
-      throw saveError;
     } finally {
       setSaving(false);
     }

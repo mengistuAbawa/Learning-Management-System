@@ -153,6 +153,8 @@ export default function MyLearning() {
   }, []);
 
   useEffect(() => {
+    // The loader owns request state and is also used by the retry action.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadEnrollments();
   }, [loadEnrollments]);
 

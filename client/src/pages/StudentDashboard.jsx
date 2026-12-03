@@ -13,21 +13,11 @@ import {
   TrendingUp,
   UserRound,
   Zap,
-  Calendar,
-  FileText,
-  Download,
-  Settings,
-  Bell,
-  Search,
-  ChevronRight,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import NotificationBell from "../components/NotificationBell";
-import {
-  getMyEnrollments,
-  getCourseEnrollments,
-} from "../services/enrollmentService";
+import { getMyEnrollments } from "../services/enrollmentService";
 import { getAnalyticsOverview } from "../services/analyticsService";
 import api from "../services/api";
 

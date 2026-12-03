@@ -853,7 +853,7 @@ export default function CourseAssignments() {
                               {submission.submission_url && (
                                 <a
                                   href={submission.submission_url}
-                                  target="_blank"
+                                  target="_self"
                                   rel="noreferrer"
                                   className="mt-3 inline-flex items-center gap-2 break-all text-sm font-medium text-indigo-600 hover:underline"
                                 >

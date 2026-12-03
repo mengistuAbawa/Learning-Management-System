@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import {
   AlertCircle,
-  ArrowLeft,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -101,7 +100,6 @@ function CourseCard({ course }) {
 
 export default function CategoryPage() {
   const { categoryName } = useParams();
-  const navigate = useNavigate();
 
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -139,6 +137,8 @@ export default function CategoryPage() {
   );
 
   useEffect(() => {
+    // The loader owns loading/error state and is also used by pagination.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadCourses(1);
   }, [loadCourses]);
 

@@ -183,11 +183,11 @@ export default function DashboardSidebar({
   if (!navigation) return null;
 
   const responsiveClasses = responsive
-    ? `fixed inset-y-0 left-0 z-40 h-dvh w-[min(86vw,290px)] transform overscroll-contain transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 ${
+    ? `fixed inset-y-0 left-0 z-40 h-dvh w-[min(86vw,260px)] transform overscroll-contain transition-transform duration-200 motion-reduce:transition-none lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 ${
         mobileOpen ? "translate-x-0" : "-translate-x-full"
       }`
     : "w-full shrink-0 lg:sticky lg:top-24 lg:w-[230px]";
-  const widthClasses = responsive && collapsed ? "lg:w-[82px]" : responsive ? "lg:w-[270px]" : "";
+  const widthClasses = responsive && collapsed ? "lg:w-16" : responsive ? "lg:w-60" : "";
 
   return (
     <>
@@ -202,9 +202,9 @@ export default function DashboardSidebar({
       <aside className={`${responsiveClasses} ${widthClasses} shrink-0`}>
         <nav
           aria-label={`${navigation.title} navigation`}
-          className="h-full overflow-y-auto border-r border-slate-200 bg-white p-3 shadow-sm lg:shadow-none"
+          className="h-full overflow-y-auto border-r border-slate-200 bg-white p-2.5 shadow-sm lg:shadow-none"
         >
-          <div className={`mb-4 flex items-center ${collapsed && responsive ? "lg:justify-center" : "justify-between"} px-2`}>
+          <div className={`mb-3 flex items-center ${collapsed && responsive ? "lg:justify-center" : "justify-between"} px-2`}>
               <div className={`min-w-0 ${collapsed && responsive ? "lg:hidden" : ""}`}>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">LearnSphere</p>
                 <h2 className="mt-1 truncate text-sm font-semibold text-slate-900">{navigation.title}</h2>
@@ -222,7 +222,7 @@ export default function DashboardSidebar({
             ) : null}
           </div>
 
-          <div className="space-y-5">
+          <div className="space-y-3">
             {navigation.sections.map((section) => (
               <section key={section.heading} aria-label={section.heading}>
                 <button
@@ -234,11 +234,11 @@ export default function DashboardSidebar({
                       [section.heading]: current[section.heading] === false,
                     }))
                   }
-                  className={`mb-2 flex w-full items-center px-3 text-left text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${collapsed && responsive ? "lg:hidden" : ""}`}
+                  className={`mb-1 flex w-full items-center px-2.5 text-left text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${collapsed && responsive ? "lg:hidden" : ""}`}
                 >
                     {section.heading}
                 </button>
-                {expandedSections[section.heading] !== false && <ul className="space-y-1">
+                {expandedSections[section.heading] !== false && <ul className="space-y-0.5">
                   {section.items.map((item) => {
                     const Icon = item.icon;
                     const badgeValue =
@@ -258,14 +258,19 @@ export default function DashboardSidebar({
                               onAction?.(item.action);
                               onClose();
                             }}
-                            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+                            title={collapsed && responsive ? item.label : undefined}
+                            aria-label={collapsed && responsive ? item.label : undefined}
+                            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${collapsed && responsive ? "lg:justify-center lg:px-2" : ""}`}
                           >
                             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            {item.label}
+                            <span className={collapsed && responsive ? "lg:hidden" : ""}>
+                              {item.label}
+                            </span>
                           </button>
                         ) : (
                           <NavLink
                             to={item.to}
+                            target="_self"
                             end={item.to === "/admin-dashboard" || item.to === "/student-dashboard" || item.to === "/instructor-dashboard"}
                             onClick={onClose}
                             title={collapsed && responsive ? item.label : undefined}
@@ -280,7 +285,7 @@ export default function DashboardSidebar({
                               const isCurrentRoute = isActive &&
                                 !itemHash &&
                                 !location.hash;
-                              return `relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                              return `relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
                                 isCurrentAnchor || isCurrentRoute
                                   ? "bg-indigo-50 text-indigo-700 shadow-sm"
                                   : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"

@@ -49,6 +49,8 @@ export default function LessonProgressPanel({
   }, [courseId, lessonId]);
 
   useEffect(() => {
+    // The loader also resets request state and supports the retry action.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadProgress();
   }, [loadProgress]);
 
