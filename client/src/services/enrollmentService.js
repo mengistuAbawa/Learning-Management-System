@@ -14,6 +14,14 @@ export async function enrollStudentInCourse(courseId, studentEmail) {
   return response.data;
 }
 
+export async function enrollStudentsInCourse(courseId, studentEmails) {
+  const response = await api.post(
+    `/enrollments/courses/${courseId}/students/bulk`,
+    { student_emails: studentEmails }
+  );
+  return response.data;
+}
+
 export async function getMyEnrollments() {
   const response = await api.get("/enrollments/my");
   return response.data;

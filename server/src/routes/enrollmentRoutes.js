@@ -15,6 +15,12 @@ router.post(
   auditAdminAction,
   controller.enrollStudentAsAdmin
 );
+router.post(
+  "/courses/:courseId/students/bulk",
+  authorize("admin"),
+  auditAdminAction,
+  controller.enrollStudentsAsAdmin
+);
 router.get("/my", controller.getMyEnrollments);
 router.get("/courses/:courseId", controller.getCourseEnrollments);
 router.patch("/:id/status", controller.updateEnrollmentStatus);

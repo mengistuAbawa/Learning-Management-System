@@ -16,6 +16,9 @@ let adminId;
 let courseId;
 let enrollmentId;
 let adminEnrollmentId;
+let bulkStudentIds = [];
+let bulkStudentEmails = [];
+let bulkEnrollmentIds = [];
 let instructorToken;
 let otherInstructorToken;
 let studentToken;
@@ -69,6 +72,13 @@ before(async () => {
   studentId = await insertUser(`${suffix}-student`, "student");
   pendingStudentId = await insertUser(`${suffix}-pending`, "student");
   adminId = await insertUser(`${suffix}-admin`, "admin");
+  for (const index of [0, 1]) {
+    bulkStudentIds.push(await insertUser(`${suffix}-bulk-${index}`, "student"));
+  }
+  bulkStudentEmails = [0, 1].map(
+    (index) =>
+      `enrollment-management-${suffix}-bulk-${index}-student@example.invalid`,
+  );
   studentEmail = `enrollment-management-${suffix}-student-student@example.invalid`;
   pendingStudentEmail =
     `enrollment-management-${suffix}-pending-student@example.invalid`;
@@ -109,7 +119,11 @@ before(async () => {
 after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
   try {
-    const enrollments = [enrollmentId, adminEnrollmentId].filter(Boolean);
+    const enrollments = [
+      enrollmentId,
+      adminEnrollmentId,
+      ...bulkEnrollmentIds,
+    ].filter(Boolean);
     if (enrollments.length) {
       await pool.query(
         "DELETE FROM enrollments WHERE id = ANY($1::bigint[])",
@@ -125,6 +139,7 @@ after(async () => {
       studentId,
       pendingStudentId,
       adminId,
+      ...bulkStudentIds,
     ].filter(Boolean);
     if (userIds.length) {
       await pool.query("DELETE FROM users WHERE id = ANY($1::bigint[])", [
@@ -242,5 +257,64 @@ test("instructors can manage enrollment status only in courses they own", async 
     );
     assert.equal(removed.status, 200);
     assert.equal(removed.body.data.status, "cancelled");
+  });
+
+  await t.test("administrators can enroll multiple students in one request", async () => {
+    const forbidden = await request(
+      `/enrollments/courses/${courseId}/students/bulk`,
+      {
+        token: studentToken,
+        method: "POST",
+        body: { student_emails: bulkStudentEmails },
+      },
+    );
+    assert.equal(forbidden.status, 403);
+
+    const rejectedPendingStudent = await request(
+      `/enrollments/courses/${courseId}/students/bulk`,
+      {
+        token: adminToken,
+        method: "POST",
+        body: {
+          student_emails: [bulkStudentEmails[0], pendingStudentEmail],
+        },
+      },
+    );
+    assert.equal(rejectedPendingStudent.status, 403);
+
+    const noPartialEnrollments = await pool.query(
+      "SELECT id FROM enrollments WHERE course_id = $1 AND student_id = ANY($2::bigint[])",
+      [courseId, bulkStudentIds],
+    );
+    assert.equal(noPartialEnrollments.rowCount, 0);
+
+    const enrolled = await request(
+      `/enrollments/courses/${courseId}/students/bulk`,
+      {
+        token: adminToken,
+        method: "POST",
+        body: {
+          student_emails: [...bulkStudentEmails, studentEmail],
+        },
+      },
+    );
+    assert.equal(enrolled.status, 201);
+    assert.equal(enrolled.body.data.enrolled.length, 2);
+    assert.equal(enrolled.body.data.already_enrolled.length, 1);
+    bulkEnrollmentIds = enrolled.body.data.enrolled.map((item) => item.id);
+
+    const repeated = await request(
+      `/enrollments/courses/${courseId}/students/bulk`,
+      {
+        token: adminToken,
+        method: "POST",
+        body: {
+          student_emails: [...bulkStudentEmails, studentEmail],
+        },
+      },
+    );
+    assert.equal(repeated.status, 200);
+    assert.equal(repeated.body.data.enrolled.length, 0);
+    assert.equal(repeated.body.data.already_enrolled.length, 3);
   });
 });

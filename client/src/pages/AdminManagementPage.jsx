@@ -6,6 +6,7 @@ import {
 import { Link, useParams } from "react-router-dom";
 import AdminWorkspace from "../components/AdminWorkspace";
 import api from "../services/api";
+import { enrollStudentsInCourse } from "../services/enrollmentService";
 
 const titles = {
   students: "Students",
@@ -150,7 +151,7 @@ export default function AdminManagementPage() {
   const [courseCategories, setCourseCategories] = useState([]);
   const [instructorOptions, setInstructorOptions] = useState([]);
   const [enrollmentOptions, setEnrollmentOptions] = useState({ courses: [], students: [] });
-  const [manualEnrollment, setManualEnrollment] = useState({ course_id: "", student_email: "" });
+  const [manualEnrollment, setManualEnrollment] = useState({ course_id: "", student_emails: [] });
   const [page, setPage] = useState(1);
   const [months, setMonths] = useState(12);
   const [auditDate, setAuditDate] = useState("");
@@ -314,8 +315,10 @@ export default function AdminManagementPage() {
     setError("");
     setSuccess("");
     try {
-      await action();
-      setSuccess(successMessage);
+      const result = await action();
+      setSuccess(
+        typeof successMessage === "function" ? successMessage(result) : successMessage,
+      );
       await refresh();
       return true;
     } catch (requestError) {
@@ -389,14 +392,24 @@ export default function AdminManagementPage() {
           enrollmentOptions={enrollmentOptions}
           manualEnrollment={manualEnrollment}
           setManualEnrollment={setManualEnrollment}
-          onManualEnrollment={() => runAction(
-            "manual-enrollment",
-            () => api.post(
-              `/enrollments/courses/${manualEnrollment.course_id}/students`,
-              { student_email: manualEnrollment.student_email },
-            ),
-            "Student enrolled successfully.",
-          )}
+          onManualEnrollment={async () => {
+            const completed = await runAction(
+              "manual-enrollment",
+              () => enrollStudentsInCourse(
+                manualEnrollment.course_id,
+                manualEnrollment.student_emails,
+              ),
+              (result) =>
+                `${result.data.enrolled.length} enrolled; ${result.data.already_enrolled.length} already enrolled.`,
+            );
+            if (completed) {
+              setManualEnrollment((current) => ({
+                ...current,
+                student_emails: [],
+              }));
+            }
+            return completed;
+          }}
           expandedId={expandedId}
           setExpandedId={setExpandedId}
           busy={busy}
@@ -448,25 +461,73 @@ function PeopleAcademicPanel(props) {
       ) : null}
       {isEnrollments ? (
         <div className="mb-4 flex justify-end">
-          <button type="button" onClick={() => setManualEnrollmentOpen((value) => !value)} className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white">Enroll a student</button>
+          <button type="button" onClick={() => setManualEnrollmentOpen((value) => !value)} className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white">Enroll students</button>
         </div>
       ) : null}
       {section === "enrollments" && manualEnrollmentOpen ? (
-        <form onSubmit={async (event) => { event.preventDefault(); if (await onManualEnrollment()) setManualEnrollmentOpen(false); }} className="mb-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_1fr_auto]">
+        <form onSubmit={async (event) => { event.preventDefault(); if (await onManualEnrollment()) setManualEnrollmentOpen(false); }} className="mb-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_2fr_auto]">
           <label className="text-sm font-medium text-slate-700">Published course
-            <select required value={manualEnrollment.course_id} onChange={(event) => setManualEnrollment({ ...manualEnrollment, course_id: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+            <select required value={manualEnrollment.course_id} onChange={(event) => setManualEnrollment((current) => ({ ...current, course_id: event.target.value, student_emails: [] }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5">
               <option value="">Select course</option>
               {enrollmentOptions.courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
             </select>
           </label>
-          <label className="text-sm font-medium text-slate-700">Approved student
-            <select required value={manualEnrollment.student_email} onChange={(event) => setManualEnrollment({ ...manualEnrollment, student_email: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-              <option value="">Select student</option>
-              {enrollmentOptions.students.map((student) => <option key={student.id} value={student.email}>{student.full_name} · {student.email}</option>)}
-            </select>
-          </label>
-          <button disabled={Boolean(busy) || !manualEnrollment.course_id || !manualEnrollment.student_email} className="mt-auto rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Enroll</button>
-          <p className="text-xs text-slate-500 sm:col-span-3">Only published courses and active, approved student accounts are accepted. Duplicate enrollments are rejected by the backend.</p>
+          <fieldset className="min-w-0 text-sm font-medium text-slate-700">
+            <legend>Approved students</legend>
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-normal text-slate-500">
+                {manualEnrollment.student_emails.length} selected
+              </span>
+              <div className="flex gap-3 text-xs">
+                <button
+                  type="button"
+                  disabled={!enrollmentOptions.students.length}
+                  onClick={() => setManualEnrollment((current) => ({
+                    ...current,
+                    student_emails: enrollmentOptions.students.map((student) => student.email),
+                  }))}
+                  className="text-indigo-700 underline disabled:text-slate-400"
+                >
+                  Select all
+                </button>
+                <button
+                  type="button"
+                  disabled={!manualEnrollment.student_emails.length}
+                  onClick={() => setManualEnrollment((current) => ({
+                    ...current,
+                    student_emails: [],
+                  }))}
+                  className="text-indigo-700 underline disabled:text-slate-400"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+            <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2">
+              {enrollmentOptions.students.length ? enrollmentOptions.students.map((student) => (
+                <label key={student.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 font-normal hover:bg-slate-50">
+                  <input
+                    type="checkbox"
+                    checked={manualEnrollment.student_emails.includes(student.email)}
+                    onChange={(event) => setManualEnrollment((current) => ({
+                      ...current,
+                      student_emails: event.target.checked
+                        ? [...current.student_emails, student.email]
+                        : current.student_emails.filter((email) => email !== student.email),
+                    }))}
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>{student.full_name} <span className="text-xs text-slate-500">· {student.email}</span></span>
+                </label>
+              )) : (
+                <p className="px-2 py-3 text-sm font-normal text-slate-500">
+                  No active, approved students are available.
+                </p>
+              )}
+            </div>
+          </fieldset>
+          <button disabled={Boolean(busy) || !manualEnrollment.course_id || !manualEnrollment.student_emails.length} className="mt-auto rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Enroll selected</button>
+          <p className="text-xs text-slate-500 sm:col-span-3">Only published courses and active, approved student accounts are accepted. Already-enrolled students are left unchanged; cancelled enrollments are reactivated.</p>
         </form>
       ) : null}
       {section !== "approvals" ? <TableToolbar search={search} setSearch={setSearch} status={status} setStatus={setStatus} statuses={statuses} /> : <TableToolbar search={search} setSearch={setSearch} />}

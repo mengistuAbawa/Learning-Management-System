@@ -92,6 +92,14 @@ notifications for active, approved users in its audience; email/push delivery
 and scheduled publishing are not configured. Course archiving preserves
 enrollment and course records.
 
+Administrators can enroll multiple students in one published course with
+`POST /api/enrollments/courses/:courseId/students/bulk` and a JSON body of
+`{ "student_emails": ["student1@example.com", "student2@example.com"] }`.
+Requests accept up to 100 unique email addresses and enroll eligible students
+in a single transaction. Existing enrollments are reported without duplication;
+cancelled enrollments are reactivated. Only active, approved student accounts
+can be enrolled, and each successful request is audited.
+
 ## LiveKit virtual classrooms
 
 Install the live classroom schema from the repository root using Windows CMD:

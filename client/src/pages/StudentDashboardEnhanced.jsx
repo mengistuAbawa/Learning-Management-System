@@ -352,8 +352,8 @@ export default function StudentDashboardEnhanced() {
         />
 
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
-            <div className="flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-6">
+          <header className="dashboard-topbar sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
+            <div className="mx-auto flex h-[72px] max-w-7xl items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}

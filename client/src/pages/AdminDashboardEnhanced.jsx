@@ -526,6 +526,27 @@ export default function AdminDashboardEnhanced() {
     }
   }
 
+  function openAccountForm(role) {
+    if (role === "student") {
+      setStudentError("");
+      setStudentSuccess("");
+      setShowStudentForm(true);
+    } else {
+      setInstructorError("");
+      setInstructorSuccess("");
+      setShowInstructorForm(true);
+    }
+
+    window.requestAnimationFrame(() => {
+      document.getElementById(`${role}-accounts`)?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+        block: "start",
+      });
+    });
+  }
+
   async function handleCreateStudent(event) {
     event.preventDefault();
     setStudentError("");
@@ -586,7 +607,7 @@ export default function AdminDashboardEnhanced() {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          <Loader className="h-12 w-12 animate-spin text-amber-600" />
+          <Loader className="h-12 w-12 animate-spin text-indigo-600" />
           <p className="text-slate-600">Loading system dashboard...</p>
         </div>
       </div>
@@ -604,13 +625,28 @@ export default function AdminDashboardEnhanced() {
 
   return (
     <div
-      className={`admin-dashboard min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 ${
-        darkTheme ? "admin-dashboard-dark" : ""
+      className={`admin-dashboard role-dashboard min-h-screen bg-slate-50 ${
+        darkTheme ? "role-dashboard-dark" : ""
       }`}
     >
+      <div className="mx-auto flex min-h-screen max-w-[1600px]">
+        <DashboardSidebar
+          role="admin"
+          responsive
+          mobileOpen={mobileNavOpen}
+          collapsed={sidebarCollapsed}
+          onClose={() => setMobileNavOpen(false)}
+          onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
+          onAction={openSidebarAction}
+          counts={{
+            pendingApprovals: pendingInstructorCount + pendingStudents.length,
+            unreadNotifications: unreadNotificationCount,
+          }}
+        />
+        <div className="min-w-0 flex-1">
       {/* Header */}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white shadow-sm">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-8 sm:py-4">
+      <header className="dashboard-topbar sticky top-0 z-20 border-b border-slate-200 bg-white shadow-sm">
+        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}
@@ -624,7 +660,7 @@ export default function AdminDashboardEnhanced() {
             aria-label={settingsDraft.platform_name || "LearnSphere LMS"}
             className="flex shrink-0 items-center gap-2 sm:gap-3"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-amber-600 to-amber-700">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-600 to-indigo-700">
               <ShieldAlert className="h-5 w-5 text-white" />
             </div>
             <span className="hidden text-lg font-bold text-slate-900 sm:inline">
@@ -635,38 +671,34 @@ export default function AdminDashboardEnhanced() {
           <div className="flex shrink-0 items-center gap-1 sm:gap-4">
             <Link
               to="/courses"
-              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-50 lg:inline-flex"
+              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 lg:inline-flex"
             >
               Courses
             </Link>
             <Link
               to="/live-classes"
-              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-50 lg:inline-flex"
+              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 lg:inline-flex"
             >
               Live classes
             </Link>
             <button
               type="button"
-              onClick={() => {
-                setStudentError("");
-                setStudentSuccess("");
-                setShowStudentForm(true);
-              }}
+              onClick={() => openAccountForm("student")}
+              aria-controls="student-accounts"
+              aria-expanded={showStudentForm}
               aria-label="Add student"
-              className="inline-flex items-center gap-2 rounded-lg border border-amber-600 px-3 py-2 text-sm font-semibold text-amber-700 transition hover:bg-amber-50"
+              className="inline-flex items-center gap-2 rounded-lg border border-indigo-600 px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50"
             >
               <UserPlus className="h-4 w-4" />
               <span className="hidden sm:inline">Add Student</span>
             </button>
             <button
               type="button"
-              onClick={() => {
-                setInstructorError("");
-                setInstructorSuccess("");
-                setShowInstructorForm(true);
-              }}
+              onClick={() => openAccountForm("instructor")}
+              aria-controls="instructor-accounts"
+              aria-expanded={showInstructorForm}
               aria-label="Add instructor"
-              className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-amber-500"
+              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-indigo-500"
             >
               <UserPlus className="h-4 w-4" />
               <span className="hidden sm:inline">Add Instructor</span>
@@ -690,7 +722,7 @@ export default function AdminDashboardEnhanced() {
             <Link
               to="/admin/settings"
               aria-label="Administrator profile and settings"
-              className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-slate-200 bg-gradient-to-br from-amber-400 to-amber-600"
+              className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-slate-200 bg-gradient-to-br from-indigo-400 to-indigo-600"
             >
               {user?.avatar_url ? (
                 <img
@@ -715,21 +747,7 @@ export default function AdminDashboardEnhanced() {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-5 lg:flex-row lg:items-start lg:px-6">
-        <DashboardSidebar
-          role="admin"
-          responsive
-          mobileOpen={mobileNavOpen}
-          collapsed={sidebarCollapsed}
-          onClose={() => setMobileNavOpen(false)}
-          onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
-          onAction={openSidebarAction}
-          counts={{
-            pendingApprovals: pendingInstructorCount + pendingStudents.length,
-            unreadNotifications: unreadNotificationCount,
-          }}
-        />
-        <main className="min-w-0 flex-1 py-2">
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         {/* Error Alert */}
         {error && (
           <div
@@ -756,7 +774,7 @@ export default function AdminDashboardEnhanced() {
         >
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-wide text-amber-700">
+              <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700">
                 Platform insights
               </p>
               <h2
@@ -996,7 +1014,7 @@ export default function AdminDashboardEnhanced() {
                   required
                   value={studentForm.full_name}
                   onChange={handleStudentChange}
-                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                 />
               </label>
 
@@ -1010,7 +1028,7 @@ export default function AdminDashboardEnhanced() {
                   required
                   value={studentForm.email}
                   onChange={handleStudentChange}
-                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                 />
               </label>
 
@@ -1026,7 +1044,7 @@ export default function AdminDashboardEnhanced() {
                   value={studentForm.password}
                   onChange={handleStudentChange}
                   aria-describedby="student-password-help"
-                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                 />
                 <span
                   id="student-password-help"
@@ -1040,7 +1058,7 @@ export default function AdminDashboardEnhanced() {
                 <button
                   type="submit"
                   disabled={creatingStudent}
-                  className="rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-500 disabled:cursor-wait disabled:opacity-60"
+                  className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-wait disabled:opacity-60"
                 >
                   {creatingStudent ? "Creating account..." : "Create student"}
                 </button>
@@ -1104,7 +1122,7 @@ export default function AdminDashboardEnhanced() {
                   required
                   value={instructorForm.full_name}
                   onChange={handleInstructorChange}
-                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                 />
               </label>
 
@@ -1118,7 +1136,7 @@ export default function AdminDashboardEnhanced() {
                   required
                   value={instructorForm.email}
                   onChange={handleInstructorChange}
-                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                 />
               </label>
 
@@ -1134,7 +1152,7 @@ export default function AdminDashboardEnhanced() {
                   value={instructorForm.password}
                   onChange={handleInstructorChange}
                   aria-describedby="instructor-password-help"
-                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                 />
                 <span
                   id="instructor-password-help"
@@ -1148,7 +1166,7 @@ export default function AdminDashboardEnhanced() {
                 <button
                   type="submit"
                   disabled={creatingInstructor}
-                  className="rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-500 disabled:cursor-wait disabled:opacity-60"
+                  className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-wait disabled:opacity-60"
                 >
                   {creatingInstructor ? "Creating account..." : "Create account"}
                 </button>
@@ -1980,6 +1998,7 @@ export default function AdminDashboardEnhanced() {
           </p>
         </footer>
         </main>
+      </div>
       </div>
     </div>
   );

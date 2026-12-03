@@ -4,6 +4,7 @@ import {
   getAdminAnalyticsOverview,
   getAnalyticsOverview,
 } from "./analyticsService";
+import { enrollStudentsInCourse } from "./enrollmentService";
 import {
   deleteNotification,
   getNotifications,
@@ -16,6 +17,7 @@ import { getCourses } from "./courseService";
 vi.mock("./api", () => ({
   default: {
     get: vi.fn(),
+    post: vi.fn(),
     patch: vi.fn(),
     delete: vi.fn(),
   },
@@ -54,6 +56,23 @@ describe("client API service contracts", () => {
 
     await expect(getCourses(params)).resolves.toEqual(result);
     expect(api.get).toHaveBeenCalledWith("/courses", { params });
+  });
+
+  it("submits a batch of selected students for a course", async () => {
+    const result = {
+      success: true,
+      data: { enrolled: [], already_enrolled: [] },
+    };
+    const studentEmails = ["one@example.com", "two@example.com"];
+    api.post.mockResolvedValue({ data: result });
+
+    await expect(enrollStudentsInCourse(12, studentEmails)).resolves.toEqual(
+      result
+    );
+    expect(api.post).toHaveBeenCalledWith(
+      "/enrollments/courses/12/students/bulk",
+      { student_emails: studentEmails }
+    );
   });
 
   it("uses the notification endpoints and emits refresh events after mutations", async () => {

@@ -222,6 +222,173 @@ async function enrollStudentAsAdmin(req, res, next) {
   }
 }
 
+async function enrollStudentsAsAdmin(req, res, next) {
+  const { courseId } = req.params;
+  const rawEmails = req.body?.student_emails;
+
+  if (!validId(courseId)) {
+    return errorResponse(res, 400, "Invalid course ID.");
+  }
+
+  if (req.user?.role !== "admin") {
+    return errorResponse(res, 403, "Only administrators can enroll students.");
+  }
+
+  if (!Array.isArray(rawEmails) || rawEmails.length === 0 || rawEmails.length > 100) {
+    return errorResponse(res, 400, "Select between 1 and 100 students.");
+  }
+
+  const emails = rawEmails.map((email) =>
+    typeof email === "string" ? email.trim().toLowerCase() : "",
+  );
+
+  if (
+    emails.some(
+      (email) =>
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255,
+    )
+  ) {
+    return errorResponse(res, 400, "One or more student email addresses are invalid.");
+  }
+
+  if (new Set(emails).size !== emails.length) {
+    return errorResponse(res, 400, "Select each student only once.");
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const courseResult = await client.query(
+      `SELECT id, title, status
+       FROM courses
+       WHERE id = $1
+       FOR SHARE`,
+      [courseId],
+    );
+    const course = courseResult.rows[0];
+
+    if (!course) {
+      await client.query("ROLLBACK");
+      return errorResponse(res, 404, "Course not found.");
+    }
+
+    if (course.status !== "published") {
+      await client.query("ROLLBACK");
+      return errorResponse(res, 400, "Students can enroll only in published courses.");
+    }
+
+    const studentResult = await client.query(
+      `SELECT id, full_name, email, is_active, approval_status
+       FROM users
+       WHERE LOWER(email) = ANY($1::text[]) AND role = 'student'
+       ORDER BY id
+       FOR SHARE`,
+      [emails],
+    );
+    const students = studentResult.rows;
+
+    if (students.length !== emails.length) {
+      await client.query("ROLLBACK");
+      return errorResponse(res, 404, "One or more approved student accounts could not be found.");
+    }
+
+    if (
+      students.some(
+        (student) =>
+          !student.is_active || student.approval_status !== "approved",
+      )
+    ) {
+      await client.query("ROLLBACK");
+      return errorResponse(
+        res,
+        403,
+        "Only approved, active student accounts can be enrolled.",
+      );
+    }
+
+    const studentIds = students.map((student) => student.id);
+    const existingResult = await client.query(
+      `SELECT student_id, status
+       FROM enrollments
+       WHERE course_id = $1 AND student_id = ANY($2::bigint[])
+       FOR UPDATE`,
+      [courseId, studentIds],
+    );
+    const existingByStudent = new Map(
+      existingResult.rows.map((enrollment) => [
+        String(enrollment.student_id),
+        enrollment.status,
+      ]),
+    );
+    const enrolled = [];
+    const alreadyEnrolled = [];
+
+    for (const student of students) {
+      const currentStatus = existingByStudent.get(String(student.id));
+      const studentSummary = {
+        student_id: student.id,
+        student_name: student.full_name,
+        student_email: student.email,
+      };
+
+      if (currentStatus && currentStatus !== "cancelled") {
+        alreadyEnrolled.push(studentSummary);
+        continue;
+      }
+
+      const enrollmentResult = await client.query(
+        `INSERT INTO enrollments (student_id, course_id, status)
+         VALUES ($1, $2, 'active')
+         ON CONFLICT (student_id, course_id)
+         DO UPDATE SET status = 'active', updated_at = CURRENT_TIMESTAMP
+         WHERE enrollments.status = 'cancelled'
+         RETURNING id, student_id, course_id, status, created_at, updated_at`,
+        [student.id, courseId],
+      );
+
+      if (enrollmentResult.rowCount === 0) {
+        alreadyEnrolled.push(studentSummary);
+        continue;
+      }
+
+      enrolled.push({
+        ...enrollmentResult.rows[0],
+        student_name: student.full_name,
+        student_email: student.email,
+      });
+
+      await client.query(
+        `INSERT INTO notifications (user_id, type, title, message, link_url)
+         VALUES ($1, 'enrollment_approved', 'Course enrollment', $2, $3)`,
+        [
+          student.id,
+          `An administrator enrolled you in "${course.title}".`,
+          `/courses/${courseId}/learn`,
+        ],
+      );
+    }
+
+    await client.query("COMMIT");
+
+    const status = enrolled.length > 0 ? 201 : 200;
+    return res.status(status).json({
+      success: true,
+      message: `${enrolled.length} student${enrolled.length === 1 ? "" : "s"} enrolled; ${alreadyEnrolled.length} already enrolled.`,
+      data: {
+        enrolled,
+        already_enrolled: alreadyEnrolled,
+      },
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    return next(error);
+  } finally {
+    client.release();
+  }
+}
+
 // GET /api/enrollments/my
 async function getMyEnrollments(req, res, next) {
   if (req.user?.role !== "student") {
@@ -432,6 +599,7 @@ async function updateEnrollmentStatus(req, res, next) {
 module.exports = {
   enrollInCourse,
   enrollStudentAsAdmin,
+  enrollStudentsAsAdmin,
   getMyEnrollments,
   getCourseEnrollments,
   updateEnrollmentStatus,

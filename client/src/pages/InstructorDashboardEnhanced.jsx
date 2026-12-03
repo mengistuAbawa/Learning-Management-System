@@ -225,7 +225,7 @@ export default function InstructorDashboardEnhanced() {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          <Loader className="h-12 w-12 animate-spin text-cyan-600" />
+          <Loader className="h-12 w-12 animate-spin text-indigo-600" />
           <p className="text-slate-600">Loading your dashboard...</p>
         </div>
       </div>
@@ -265,13 +265,24 @@ export default function InstructorDashboardEnhanced() {
 
   return (
     <div
-      className={`role-dashboard min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 ${
+      className={`role-dashboard min-h-screen bg-slate-50 ${
         darkTheme ? "role-dashboard-dark" : ""
       }`}
     >
-      {/* Header */}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white shadow-sm">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-8 sm:py-4">
+      <div className="mx-auto flex min-h-screen max-w-[1600px]">
+        <DashboardSidebar
+          role="instructor"
+          responsive
+          mobileOpen={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          collapsed={sidebarCollapsed}
+          onToggleCollapsed={() => setSidebarCollapsed((current) => !current)}
+          onAction={handleSidebarAction}
+          counts={{ pendingGrading: summary.pendingGradingTotal }}
+        />
+        <div className="min-w-0 flex-1">
+      <header className="dashboard-topbar sticky top-0 z-20 border-b border-slate-200 bg-white shadow-sm">
+        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
           <button
             type="button"
             className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
@@ -282,7 +293,7 @@ export default function InstructorDashboardEnhanced() {
             <Menu className="h-5 w-5" />
           </button>
           <Link to="/instructor-dashboard" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-600 to-cyan-700">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-600 to-indigo-700">
               <BookOpen className="h-5 w-5 text-white" />
             </div>
             <span className="hidden text-lg font-bold text-slate-900 sm:inline">
@@ -299,7 +310,7 @@ export default function InstructorDashboardEnhanced() {
                 value={courseSearch}
                 onChange={(event) => setCourseSearch(event.target.value)}
                 aria-label="Search your courses"
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-sm placeholder-slate-500 focus:border-cyan-500 focus:bg-white focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-sm placeholder-slate-500 focus:border-indigo-500 focus:bg-white focus:outline-none"
               />
             </div>
           </div>
@@ -307,7 +318,7 @@ export default function InstructorDashboardEnhanced() {
           <div className="flex shrink-0 items-center gap-1 sm:gap-4">
             <Link
               to="/live-classes"
-              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-cyan-700 hover:bg-cyan-50 md:inline-flex"
+              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 md:inline-flex"
             >
               Live classes
             </Link>
@@ -318,7 +329,7 @@ export default function InstructorDashboardEnhanced() {
               onToggle={() => setDarkTheme((theme) => !theme)}
             />
 
-            <div className="hidden h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-slate-200 bg-gradient-to-br from-cyan-400 to-cyan-600 sm:flex">
+            <div className="hidden h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-slate-200 bg-gradient-to-br from-indigo-400 to-indigo-600 sm:flex">
               {user?.avatar_url ? (
                 <img
                   src={user.avatar_url}
@@ -342,18 +353,7 @@ export default function InstructorDashboardEnhanced() {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-5 lg:flex-row lg:items-start lg:px-6">
-        <DashboardSidebar
-          role="instructor"
-          responsive
-          mobileOpen={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          collapsed={sidebarCollapsed}
-          onToggleCollapsed={() => setSidebarCollapsed((current) => !current)}
-          onAction={handleSidebarAction}
-          counts={{ pendingGrading: summary.pendingGradingTotal }}
-        />
-        <main className="min-w-0 flex-1 py-2">
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         {/* Error Alert */}
         {error && (
           <div
@@ -367,14 +367,14 @@ export default function InstructorDashboardEnhanced() {
 
         {/* Welcome & Stats Header */}
         <div className="mb-8">
-          <div className="rounded-xl border border-slate-200 bg-gradient-to-r from-cyan-500 to-cyan-600 p-6 text-white shadow-lg">
+          <div className="rounded-xl border border-slate-200 bg-gradient-to-r from-indigo-600 to-indigo-700 p-6 text-white shadow-lg">
             <h1 className="text-3xl font-bold">Welcome {firstName}!</h1>
-            <p className="mt-2 text-cyan-100">
+            <p className="mt-2 text-indigo-100">
               Manage your courses and track student progress
             </p>
             <Link
               to="/courses"
-              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-cyan-600 hover:bg-cyan-50 transition"
+              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-indigo-600 hover:bg-indigo-50 transition"
             >
               <PlusCircle className="h-4 w-4" />
               Create New Course
@@ -382,7 +382,7 @@ export default function InstructorDashboardEnhanced() {
             <button
               type="button"
               onClick={() => setShowCourseVideoModal(true)}
-              className="mt-4 ml-2 inline-flex items-center gap-2 rounded-lg border border-white/40 bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 transition"
+              className="mt-4 ml-2 inline-flex items-center gap-2 rounded-lg border border-white/40 bg-indigo-800 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-900 transition"
             >
               <Video className="h-4 w-4" />
               Course video recordings
@@ -390,7 +390,7 @@ export default function InstructorDashboardEnhanced() {
             <button
               type="button"
               onClick={() => setShowCourseMaterialModal(true)}
-              className="mt-4 ml-2 inline-flex items-center gap-2 rounded-lg border border-white/40 bg-white px-4 py-2 text-sm font-semibold text-cyan-700 hover:bg-cyan-50 transition"
+              className="mt-4 ml-2 inline-flex items-center gap-2 rounded-lg border border-white/40 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 transition"
             >
               <FileText className="h-4 w-4" />
               Upload course materials
@@ -468,7 +468,7 @@ export default function InstructorDashboardEnhanced() {
             </div>
             <Link
               to="/analytics"
-              className="text-sm font-semibold text-cyan-700 hover:text-cyan-800"
+              className="text-sm font-semibold text-indigo-700 hover:text-indigo-800"
             >
               View analytics
             </Link>
@@ -888,6 +888,8 @@ export default function InstructorDashboardEnhanced() {
         </footer>
         </main>
       </div>
+      </div>
+
       {showCourseVideoModal && (
         <div
           className="fixed inset-0 z-50 flex justify-center overflow-y-auto bg-slate-950/60 p-3 sm:p-6"
