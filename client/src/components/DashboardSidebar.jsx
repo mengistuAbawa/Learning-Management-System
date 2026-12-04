@@ -182,6 +182,7 @@ export default function DashboardSidebar({
   const location = useLocation();
   const navigation = dashboardNavigation[role];
   if (!navigation) return null;
+  const navigationItems = navigation.sections.flatMap((section) => section.items);
 
   const responsiveClasses = responsive
     ? `fixed inset-y-0 left-0 z-40 h-dvh w-[min(86vw,260px)] transform overscroll-contain transition-transform duration-200 motion-reduce:transition-none lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 ${
@@ -224,73 +225,73 @@ export default function DashboardSidebar({
           </div>
 
           <ul className="space-y-0.5">
-            {navigation.sections.flatMap((section) => section.items).map((item) => {
-                    const Icon = item.icon;
-                    const badgeValue =
-                      item.badge === "approvals"
-                        ? counts.pendingApprovals
-                        : item.badge === "notifications"
-                          ? counts.unreadNotifications
-                          : item.badge === "pendingGrading"
-                            ? counts.pendingGrading
-                          : 0;
-                    return (
-                      <li key={item.label}>
-                        {item.action ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onAction?.(item.action);
-                              onClose();
-                            }}
-                            title={collapsed && responsive ? item.label : undefined}
-                            aria-label={collapsed && responsive ? item.label : undefined}
-                            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${collapsed && responsive ? "lg:justify-center lg:px-2" : ""}`}
-                          >
-                            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span className={collapsed && responsive ? "lg:hidden" : ""}>
-                              {item.label}
-                            </span>
-                          </button>
-                        ) : (
-                          <NavLink
-                            to={item.to}
-                            target="_self"
-                            end={item.to === "/admin-dashboard" || item.to === "/student-dashboard" || item.to === "/instructor-dashboard"}
-                            onClick={onClose}
-                            title={collapsed && responsive ? item.label : undefined}
-                            aria-label={collapsed && responsive ? item.label : undefined}
-                            className={({ isActive }) => {
-                              const [itemPath, itemHash] = item.to.split("#");
-                              const isCurrentAnchor = itemHash &&
-                                location.pathname === itemPath &&
-                                (location.hash
-                                  ? location.hash === `#${itemHash}`
-                                  : itemHash === "quizzes");
-                              const isCurrentRoute = isActive &&
-                                !itemHash &&
-                                !location.hash;
-                              return `relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
-                                isCurrentAnchor || isCurrentRoute
-                                  ? "bg-indigo-50 text-indigo-700 shadow-sm"
-                                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
-                              } ${collapsed && responsive ? "lg:justify-center lg:px-2" : ""}`
-                            }}
-                          >
-                            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span className={`${collapsed && responsive ? "lg:hidden" : ""} min-w-0 flex-1`}>{item.label}</span>
-                            {Number(badgeValue) > 0 ? (
-                              <span className={`${collapsed && responsive ? "lg:hidden" : ""} rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800`}>
-                                {Number(badgeValue) > 99 ? "99+" : badgeValue}
-                              </span>
-                            ) : null}
-                            {collapsed && responsive && Number(badgeValue) > 0 ? (
-                              <span className="absolute ml-6 mt-[-20px] h-2 w-2 rounded-full bg-amber-500 lg:block" aria-label={`${badgeValue} pending`} />
-                            ) : null}
-                          </NavLink>
-                        )}
-                      </li>
-                    );
+            {navigationItems.map((item) => {
+              const Icon = item.icon;
+              const badgeValue =
+                item.badge === "approvals"
+                  ? counts.pendingApprovals
+                  : item.badge === "notifications"
+                    ? counts.unreadNotifications
+                    : item.badge === "pendingGrading"
+                      ? counts.pendingGrading
+                      : 0;
+              return (
+                <li key={item.label}>
+                  {item.action ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onAction?.(item.action);
+                        onClose();
+                      }}
+                      title={collapsed && responsive ? item.label : undefined}
+                      aria-label={collapsed && responsive ? item.label : undefined}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${collapsed && responsive ? "lg:justify-center lg:px-2" : ""}`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className={collapsed && responsive ? "lg:hidden" : ""}>
+                        {item.label}
+                      </span>
+                    </button>
+                  ) : (
+                    <NavLink
+                      to={item.to}
+                      target="_self"
+                      end={item.to === "/admin-dashboard" || item.to === "/student-dashboard" || item.to === "/instructor-dashboard"}
+                      onClick={onClose}
+                      title={collapsed && responsive ? item.label : undefined}
+                      aria-label={collapsed && responsive ? item.label : undefined}
+                      className={({ isActive }) => {
+                        const [itemPath, itemHash] = item.to.split("#");
+                        const isCurrentAnchor = itemHash &&
+                          location.pathname === itemPath &&
+                          (location.hash
+                            ? location.hash === `#${itemHash}`
+                            : itemHash === "quizzes");
+                        const isCurrentRoute = isActive &&
+                          !itemHash &&
+                          !location.hash;
+                        return `relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                          isCurrentAnchor || isCurrentRoute
+                            ? "bg-indigo-50 text-indigo-700 shadow-sm"
+                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+                        } ${collapsed && responsive ? "lg:justify-center lg:px-2" : ""}`
+                      }}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className={`${collapsed && responsive ? "lg:hidden" : ""} min-w-0 flex-1`}>{item.label}</span>
+                      {Number(badgeValue) > 0 ? (
+                        <span className={`${collapsed && responsive ? "lg:hidden" : ""} rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800`}>
+                          {Number(badgeValue) > 99 ? "99+" : badgeValue}
+                        </span>
+                      ) : null}
+                      {collapsed && responsive && Number(badgeValue) > 0 ? (
+                        <span className="absolute ml-6 mt-[-20px] h-2 w-2 rounded-full bg-amber-500 lg:block" aria-label={`${badgeValue} pending`} />
+                      ) : null}
+                    </NavLink>
+                  )}
+                </li>
+              );
             })}
           </ul>
         </nav>
