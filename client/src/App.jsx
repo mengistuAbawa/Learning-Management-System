@@ -25,6 +25,7 @@ import MyCertificates from "./pages/MyCertificates";
 import VerifyCertificate from "./pages/VerifyCertificate";
 import LiveClasses from "./pages/LiveClasses";
 import InstructorCalendar from "./pages/InstructorCalendar";
+import AttendancePage from "./pages/AttendancePage";
 const LiveClassroom = lazy(() => import("./pages/LiveClassroom"));
 
 import ProtectedRoute, {
@@ -127,6 +128,14 @@ export default function App() {
         />
 
         <Route element={<RoleWorkspace />}>
+          <Route
+            path="/attendance"
+            element={
+              <RoleRoute allowedRoles={["student", "instructor", "admin"]}>
+                <AttendancePage />
+              </RoleRoute>
+            }
+          />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/certificates" element={<MyCertificates />} />

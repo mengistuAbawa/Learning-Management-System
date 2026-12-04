@@ -32,4 +32,31 @@ async function notifyAssignmentGraded({
   }
 }
 
-module.exports = { notifyAssignmentGraded };
+async function notifyCourseMaterialPublished({ materialId, courseId, title }) {
+  try {
+    await pool.query(
+      `INSERT INTO notifications
+         (user_id, type, title, message, link_url, dedupe_key)
+       SELECT e.student_id, 'course_material', 'New course material', $2, $3,
+              'course-material:' || $1::text || ':' || e.student_id::text
+       FROM enrollments e
+       JOIN users u ON u.id = e.student_id
+       WHERE e.course_id = $4
+         AND e.status IN ('active', 'completed')
+         AND u.role = 'student'
+         AND u.is_active = TRUE
+         AND u.approval_status = 'approved'
+       ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
+      [
+        materialId,
+        `Your instructor shared "${title}" in your course.`,
+        `/courses/${courseId}/learn`,
+        courseId,
+      ]
+    );
+  } catch (error) {
+    console.error("Failed to notify students about course material:", error.message);
+  }
+}
+
+module.exports = { notifyAssignmentGraded, notifyCourseMaterialPublished };

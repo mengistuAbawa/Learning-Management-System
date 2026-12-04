@@ -644,40 +644,42 @@ export default function AdminDashboardEnhanced() {
           }}
         />
         <div className="min-w-0 flex-1">
-      {/* Header */}
-      <header className="dashboard-topbar sticky top-0 z-20 border-b border-slate-200 bg-white shadow-sm">
-        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
+      <header className="dashboard-topbar sticky top-0 z-20 border-b border-indigo-100/80 bg-white/90 shadow-sm backdrop-blur-xl">
+        <div className="mx-auto flex min-h-[76px] max-w-[1600px] flex-wrap items-center justify-between gap-3 px-3 py-2 sm:px-6 lg:px-8">
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}
-            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 lg:hidden"
+            className="rounded-xl p-2.5 text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 lg:hidden"
             aria-label="Open administrator navigation"
           >
-            <Menu className="h-5 w-5" />
+            <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
           <Link
             to="/admin-dashboard"
             aria-label={settingsDraft.platform_name || "LearnSphere LMS"}
-            className="flex shrink-0 items-center gap-2 sm:gap-3"
+            className="group flex min-w-0 shrink-0 items-center gap-3"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-600 to-indigo-700">
-              <ShieldAlert className="h-5 w-5 text-white" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-800 shadow-lg shadow-indigo-200 transition group-hover:-translate-y-0.5">
+              <ShieldAlert className="h-5 w-5 text-white" aria-hidden="true" />
             </div>
-            <span className="hidden text-lg font-bold text-slate-900 sm:inline">
-              {settingsDraft.platform_name || "LearnSphere LMS"}
+            <span className="min-w-0">
+              <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-600">Administrator workspace</span>
+              <span className="block max-w-[12rem] truncate text-base font-bold tracking-tight text-slate-900 sm:max-w-none sm:text-lg">
+                {settingsDraft.platform_name || "LearnSphere LMS"}
+              </span>
             </span>
           </Link>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-4">
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             <Link
               to="/courses"
-              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 lg:inline-flex"
+              className="hidden rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700 xl:inline-flex"
             >
               Courses
             </Link>
             <Link
               to="/live-classes"
-              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 lg:inline-flex"
+              className="hidden rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700 xl:inline-flex"
             >
               Live classes
             </Link>
@@ -687,9 +689,9 @@ export default function AdminDashboardEnhanced() {
               aria-controls="student-accounts"
               aria-expanded={showStudentForm}
               aria-label="Add student"
-              className="inline-flex items-center gap-2 rounded-lg border border-indigo-600 px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50"
+              className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-700 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50"
             >
-              <UserPlus className="h-4 w-4" />
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Add Student</span>
             </button>
             <button
@@ -698,19 +700,21 @@ export default function AdminDashboardEnhanced() {
               aria-controls="instructor-accounts"
               aria-expanded={showInstructorForm}
               aria-label="Add instructor"
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-indigo-500"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-2 text-sm font-semibold text-white shadow-md shadow-indigo-200 transition hover:from-indigo-700 hover:to-violet-700"
             >
-              <UserPlus className="h-4 w-4" />
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Add Instructor</span>
             </button>
             <Link
               to="/notifications"
               aria-label={`${unreadNotificationCount} unread notifications`}
-              className="relative rounded-lg p-2 hover:bg-slate-100"
+              className="relative rounded-xl p-2.5 transition hover:bg-indigo-50"
             >
-              <Bell className="h-5 w-5 text-slate-600" />
+              <Bell className="h-5 w-5 text-slate-600" aria-hidden="true" />
               {unreadNotificationCount > 0 ? (
-                <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500" />
+                <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
+                  {unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}
+                </span>
               ) : null}
             </Link>
 
@@ -722,7 +726,7 @@ export default function AdminDashboardEnhanced() {
             <Link
               to="/admin/settings"
               aria-label="Administrator profile and settings"
-              className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-slate-200 bg-gradient-to-br from-indigo-400 to-indigo-600"
+              className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-gradient-to-br from-indigo-400 to-violet-700 shadow-sm ring-1 ring-indigo-100"
             >
               {user?.avatar_url ? (
                 <img
@@ -738,10 +742,10 @@ export default function AdminDashboardEnhanced() {
             <button
               type="button"
               onClick={handleLogout}
-              className="hidden sm:flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 transition"
+              className="hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 sm:flex"
             >
-              <LogOut className="h-4 w-4" />
-              Logout
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              Log out
             </button>
           </div>
         </div>
@@ -759,12 +763,20 @@ export default function AdminDashboardEnhanced() {
           </div>
         )}
 
-        {/* Page Title */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-slate-900">Dashboard</h1>
-          <p className="mt-1 text-slate-600">
-            Welcome, {user?.full_name || "Administrator"}.
-          </p>
+        <div className="relative mb-8 overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-indigo-800 px-6 py-7 text-white shadow-xl shadow-indigo-950/10 sm:px-8 sm:py-9">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full bg-violet-400/20 blur-3xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/3 h-56 w-56 rounded-full bg-cyan-400/10 blur-3xl" />
+          <div className="relative flex flex-wrap items-end justify-between gap-5">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.22em] text-indigo-200">LearnSphere · administration</p>
+              <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Welcome back, {user?.full_name?.split(/\s+/)[0] || "Administrator"}</h1>
+              <p className="mt-2 max-w-2xl text-sm text-indigo-100 sm:text-base">Your platform at a glance. Review activity, manage your community, and keep learning on track.</p>
+            </div>
+            <div className="flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-indigo-50 backdrop-blur">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
+              Administrator
+            </div>
+          </div>
         </div>
 
         <section

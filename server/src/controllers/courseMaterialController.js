@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const { pool } = require("../config/db");
+const { notifyCourseMaterialPublished } = require("../services/notificationService");
 
 const materialDirectory = path.resolve(
   __dirname,
@@ -286,6 +287,14 @@ async function create(req, res, next) {
         status,
       ]
     );
+    if (status === "published") {
+      const material = result.rows[0];
+      await notifyCourseMaterialPublished({
+        materialId: material.id,
+        courseId: material.course_id,
+        title: material.title,
+      });
+    }
     return res.status(201).json({ success: true, material: result.rows[0] });
   } catch (error) {
     await removeUpload(storedPath);
@@ -301,12 +310,17 @@ async function publish(req, res, next) {
        FROM courses c
        WHERE cm.id = $1 AND c.id = cm.course_id
          AND (c.instructor_id = $2 OR $3 = 'admin')
-       RETURNING cm.id, cm.status`,
+       RETURNING cm.id, cm.status, cm.course_id, cm.title`,
       [req.params.id, req.user.id, req.user.role]
     );
     if (!result.rowCount) {
       return sendError(res, 404, "Material not found or you cannot publish it.");
     }
+    await notifyCourseMaterialPublished({
+      materialId: result.rows[0].id,
+      courseId: result.rows[0].course_id,
+      title: result.rows[0].title,
+    });
     return res.json({ success: true, material: result.rows[0] });
   } catch (error) {
     next(error);

@@ -19,7 +19,6 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
-import { useState } from "react";
 
 const dashboardNavigation = {
   student: {
@@ -55,6 +54,7 @@ const dashboardNavigation = {
       {
         heading: "Schedule",
         items: [
+          { label: "Attendance", to: "/attendance", icon: ClipboardCheck },
           { label: "Learning calendar", to: "/live-classes", icon: CalendarDays },
           { label: "Upcoming live classes", to: "/live-classes", icon: Video },
           { label: "Upcoming deadlines", to: "/my-assessments#assignments", icon: CalendarDays },
@@ -93,6 +93,7 @@ const dashboardNavigation = {
       {
         heading: "Teaching",
         items: [
+          { label: "Attendance", to: "/attendance", icon: ClipboardCheck },
           { label: "Students & progress", to: "/analytics", icon: Users },
           { label: "Schedule & calendar", to: "/instructor/calendar", icon: CalendarDays },
           { label: "Live classes", to: "/live-classes", icon: CalendarDays },
@@ -144,6 +145,7 @@ const dashboardNavigation = {
           { label: "Courses", to: "/admin/courses", icon: BookOpen },
           { label: "Course categories", to: "/admin/categories", icon: Tags },
           { label: "Enrollments", to: "/admin/enrollments", icon: ClipboardCheck },
+          { label: "Attendance management", to: "/attendance", icon: ClipboardCheck },
           { label: "Learning sessions", to: "/live-classes", icon: CalendarDays },
           { label: "Quizzes and assessments", to: "/courses", icon: FileText },
         ],
@@ -177,7 +179,6 @@ export default function DashboardSidebar({
   onToggleCollapsed = () => {},
   counts = {},
 }) {
-  const [expandedSections, setExpandedSections] = useState({});
   const location = useLocation();
   const navigation = dashboardNavigation[role];
   if (!navigation) return null;
@@ -222,23 +223,13 @@ export default function DashboardSidebar({
             ) : null}
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-5">
             {navigation.sections.map((section) => (
-              <section key={section.heading} aria-label={section.heading}>
-                <button
-                  type="button"
-                  aria-expanded={expandedSections[section.heading] !== false}
-                  onClick={() =>
-                    setExpandedSections((current) => ({
-                      ...current,
-                      [section.heading]: current[section.heading] === false,
-                    }))
-                  }
-                  className={`mb-1 flex w-full items-center px-2.5 text-left text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${collapsed && responsive ? "lg:hidden" : ""}`}
-                >
-                    {section.heading}
-                </button>
-                {expandedSections[section.heading] !== false && <ul className="space-y-0.5">
+              <section key={section.heading} aria-label={section.heading} className="space-y-1">
+                <h3 className={`mb-1 px-2.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400 ${collapsed && responsive ? "lg:hidden" : ""}`}>
+                  {section.heading}
+                </h3>
+                <ul className="space-y-0.5">
                   {section.items.map((item) => {
                     const Icon = item.icon;
                     const badgeValue =
@@ -307,7 +298,7 @@ export default function DashboardSidebar({
                       </li>
                     );
                   })}
-                </ul>}
+                </ul>
               </section>
             ))}
           </div>

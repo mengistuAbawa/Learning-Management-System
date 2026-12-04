@@ -23,6 +23,7 @@ const adminPlatformRoutes = require("./routes/adminPlatformRoutes");
 const adminDashboardRoutes = require("./routes/adminDashboardRoutes");
 const courseVideoRoutes = require("./routes/courseVideoRoutes");
 const courseMaterialRoutes = require("./routes/courseMaterialRoutes");
+const attendanceRoutes = require("./routes/attendanceRoutes");
 
 const app = express();
 
@@ -98,6 +99,7 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/analytics", analyticsRoutes);
 app.use("/api/certificates", certificateRoutes);
 app.use("/api/live-classes", liveClassRoutes);
+app.use("/api/attendance", attendanceRoutes);
 app.use("/api/users", adminUserRoutes);
 app.use("/api/admin", adminPlatformRoutes);
 app.use("/api/admin/dashboard", adminDashboardRoutes);
