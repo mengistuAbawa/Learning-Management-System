@@ -223,14 +223,8 @@ export default function DashboardSidebar({
             ) : null}
           </div>
 
-          <div className="space-y-5">
-            {navigation.sections.map((section) => (
-              <section key={section.heading} aria-label={section.heading} className="space-y-1">
-                <h3 className={`mb-1 px-2.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400 ${collapsed && responsive ? "lg:hidden" : ""}`}>
-                  {section.heading}
-                </h3>
-                <ul className="space-y-0.5">
-                  {section.items.map((item) => {
+          <ul className="space-y-0.5">
+            {navigation.sections.flatMap((section) => section.items).map((item) => {
                     const Icon = item.icon;
                     const badgeValue =
                       item.badge === "approvals"
@@ -297,11 +291,8 @@ export default function DashboardSidebar({
                         )}
                       </li>
                     );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
+            })}
+          </ul>
         </nav>
       </aside>
     </>
