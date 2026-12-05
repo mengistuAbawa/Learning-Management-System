@@ -27,9 +27,11 @@ import { getAdminAnalyticsOverview } from "../services/analyticsService";
 import api from "../services/api";
 import DashboardSidebar from "../components/DashboardSidebar";
 import DashboardThemeToggle from "../components/DashboardThemeToggle";
+import { useLanguage } from "../context/LanguageContext";
 
 export default function AdminDashboardEnhanced() {
   const { user, logout } = useAuth();
+  const { setLanguage } = useLanguage();
   const navigate = useNavigate();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -190,6 +192,7 @@ export default function AdminDashboardEnhanced() {
       try {
         const response = await api.get("/admin/settings");
         const settings = response.data.settings || {};
+        setLanguage(settings.platform_language?.value ?? "en");
         setSettingsDraft({
           platform_name: settings.platform_name?.value ?? "LearnSphere LMS",
           support_email: settings.support_email?.value ?? "",
@@ -212,7 +215,7 @@ export default function AdminDashboardEnhanced() {
     }
 
     loadPlatformSettings();
-  }, []);
+  }, [setLanguage]);
 
   useEffect(() => {
     if (!accountModalRole) return undefined;
@@ -274,6 +277,7 @@ export default function AdminDashboardEnhanced() {
     try {
       await api.put(`/admin/settings/${key}`, { value });
       setSettingsDraft((current) => ({ ...current, [key]: value }));
+      if (key === "platform_language") setLanguage(value);
       setSettingsSuccess("Settings saved.");
     } catch (requestError) {
       setSettingsError(
@@ -1645,8 +1649,10 @@ export default function AdminDashboardEnhanced() {
                 >
                   <option value="en">English</option>
                   <option value="am">Amharic</option>
-                  <option value="es">Spanish</option>
-                  <option value="fr">French</option>
+                  <option value="om">Afaan Oromo</option>
+                  <option value="so">Somali</option>
+                  <option value="ti">Tigrinya</option>
+                  <option value="aa">Afar</option>
                 </select>
                 <button
                   type="button"

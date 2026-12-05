@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import AuthLayout from "../components/AuthLayout";
 import { useAuth } from "../context/AuthContext";
+import { useLanguage } from "../context/LanguageContext";
 
 function getErrorMessage(error) {
   const validationErrors = error.response?.data?.errors;
@@ -28,6 +29,7 @@ function getErrorMessage(error) {
 }
 
 export default function Register() {
+  const { t } = useLanguage();
   const { register, isAuthenticated, loading } = useAuth();
 
   const [form, setForm] = useState({
@@ -114,16 +116,16 @@ export default function Register() {
         <div className="space-y-5 text-center" role="status">
           <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400" />
           <div>
-            <h1 className="text-xl font-semibold text-white">Registration submitted</h1>
+            <h1 className="text-xl font-semibold text-white">{t("Registration submitted")}</h1>
             <p className="mt-2 text-sm text-slate-300">
-              Your account is waiting for administrator approval. You can sign in once it has been approved.
+              {t("Your account is waiting for administrator approval. You can sign in once it has been approved.")}
             </p>
           </div>
           <Link
             to="/login"
             className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-5 py-3 font-semibold text-white transition hover:bg-indigo-400"
           >
-            Continue to sign in
+            {t("Continue to sign in")}
             <ArrowRight className="h-5 w-5" />
           </Link>
         </div>
@@ -136,13 +138,13 @@ export default function Register() {
             className="flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200"
           >
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
-            <span>{error}</span>
+            <span>{t(error)}</span>
           </div>
         )}
 
         <div>
           <label htmlFor="full_name" className="mb-2 block text-sm font-medium text-slate-200">
-            Full name
+            {t("Full name")}
           </label>
           <div className="relative">
             <UserRound className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
@@ -156,7 +158,7 @@ export default function Register() {
               required
               value={form.full_name}
               onChange={handleChange}
-              placeholder="Enter your full name"
+              placeholder={t("Enter your full name")}
               className="w-full rounded-xl border border-white/10 bg-slate-900 py-3.5 pl-12 pr-4 text-white outline-none transition placeholder:text-slate-600 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10"
             />
           </div>
@@ -164,7 +166,7 @@ export default function Register() {
 
         <div>
           <label htmlFor="email" className="mb-2 block text-sm font-medium text-slate-200">
-            Email address
+            {t("Email address")}
           </label>
           <div className="relative">
             <Mail className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
@@ -185,7 +187,7 @@ export default function Register() {
 
         <div>
           <label htmlFor="role" className="mb-2 block text-sm font-medium text-slate-200">
-            Account type
+            {t("Account type")}
           </label>
           <select
             id="role"
@@ -195,22 +197,22 @@ export default function Register() {
             aria-describedby="role-help"
             className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3.5 text-white outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <option value="student">Student</option>
+            <option value="student">{t("Student")}</option>
             <option value="instructor" disabled>
-              Instructor (assigned by an admin)
+              {t("Instructor (assigned by an admin)")}
             </option>
             <option value="admin" disabled>
-              Admin (created by an admin)
+              {t("Admin (created by an admin)")}
             </option>
           </select>
           <p id="role-help" className="mt-2 text-xs text-slate-500">
-            Instructor and admin accounts must be assigned or created by an existing admin.
+            {t("Instructor and admin accounts must be assigned or created by an existing admin.")}
           </p>
         </div>
 
         <div>
           <label htmlFor="password" className="mb-2 block text-sm font-medium text-slate-200">
-            Password
+            {t("Password")}
           </label>
           <div className="relative">
             <LockKeyhole className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
@@ -223,13 +225,13 @@ export default function Register() {
               required
               value={form.password}
               onChange={handleChange}
-              placeholder="Create a strong password"
+              placeholder={t("Create a strong password")}
               className="w-full rounded-xl border border-white/10 bg-slate-900 py-3.5 pl-12 pr-12 text-white outline-none transition placeholder:text-slate-600 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10"
             />
             <button
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={t(showPassword ? "Hide password" : "Show password")}
               className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-400 hover:bg-white/5 hover:text-white"
             >
               {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
@@ -245,7 +247,7 @@ export default function Register() {
                   }`}
                 />
                 <span className={item.valid ? "text-emerald-300" : "text-slate-500"}>
-                  {item.label}
+                  {t(item.label)}
                 </span>
               </div>
             ))}
@@ -254,7 +256,7 @@ export default function Register() {
 
         <div>
           <label htmlFor="confirmPassword" className="mb-2 block text-sm font-medium text-slate-200">
-            Confirm password
+            {t("Confirm password")}
           </label>
           <input
             id="confirmPassword"
@@ -264,7 +266,7 @@ export default function Register() {
             required
             value={form.confirmPassword}
             onChange={handleChange}
-            placeholder="Enter your password again"
+            placeholder={t("Enter your password again")}
             className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3.5 text-white outline-none transition placeholder:text-slate-600 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10"
           />
         </div>
@@ -277,11 +279,11 @@ export default function Register() {
           {submitting ? (
             <>
               <LoaderCircle className="h-5 w-5 animate-spin" />
-              Creating account...
+              {t("Creating account...")}
             </>
           ) : (
             <>
-              Create student account
+              {t("Create student account")}
               <ArrowRight className="h-5 w-5" />
             </>
           )}
@@ -289,7 +291,7 @@ export default function Register() {
           </form>
 
           <p className="mt-7 text-center text-sm text-slate-400">
-            Already have an account?{" "}
+            {t("Already have an account?")}{" "}
             <Link to="/login" className="font-semibold text-indigo-300 hover:text-indigo-200">
               Sign in
             </Link>

@@ -7,6 +7,7 @@ import { Link, useParams } from "react-router-dom";
 import AdminWorkspace from "../components/AdminWorkspace";
 import api from "../services/api";
 import { enrollStudentsInCourse } from "../services/enrollmentService";
+import { useLanguage } from "../context/LanguageContext";
 
 const titles = {
   students: "Students",
@@ -138,6 +139,7 @@ function Metric({ title, value, note, icon: Icon }) {
 }
 
 export default function AdminManagementPage() {
+  const { setLanguage } = useLanguage();
   const { section } = useParams();
   const title = titles[section] || "Administration";
   const [rows, setRows] = useState([]);
@@ -329,9 +331,23 @@ export default function AdminManagementPage() {
     }
   }
 
+  function savePlatformSetting(key, value) {
+    return runAction(
+      key,
+      async () => {
+        const result = await api.put(`/admin/settings/${key}`, {
+          value: key === "support_email" && value === "" ? null : value,
+        });
+        if (key === "platform_language") setLanguage(value);
+        return result;
+      },
+      `${key.replaceAll("_", " ")} saved.`,
+    );
+  }
+
   const availableStatuses = useMemo(() => {
     if (section === "courses") return ["all", "published", "draft", "archived"];
-    if (section === "enrollments") return ["all", "active", "completed", "cancelled"];
+    if (section === "enrollments") return ["all", "pending", "active", "completed", "cancelled", "rejected"];
     return ["all", ...knownStatuses.slice(1)];
   }, [section]);
 
@@ -356,7 +372,7 @@ export default function AdminManagementPage() {
       ) : section === "system-health" ? (
         <HealthPanel loading={loading} health={health} />
       ) : section === "settings" ? (
-        <SettingsPanel settings={settings} busy={busy} onSave={(key, value) => runAction(key, () => api.put(`/admin/settings/${key}`, { value: key === "support_email" && value === "" ? null : value }), `${key.replaceAll("_", " ")} saved.`)} />
+        <SettingsPanel settings={settings} busy={busy} onSave={savePlatformSetting} />
       ) : section === "categories" ? (
         <CategoryPanel categories={categories} loading={loading} search={search} setSearch={setSearch} name={categoryName} setName={setCategoryName} description={categoryDescription} setDescription={setCategoryDescription} editing={editingCategory} setEditing={setEditingCategory} busy={busy} onCreate={() => runAction("category-create", async () => { await api.post("/courses/categories", { name: categoryName, description: categoryDescription }); setCategoryName(""); setCategoryDescription(""); }, "Category created.")} onRename={(oldName, newName, description) => runAction(`category-${oldName}`, () => api.put(`/courses/categories/${encodeURIComponent(oldName)}`, { name: newName, description }), "Category updated.")} onDelete={(name) => runAction(`category-${name}`, () => api.delete(`/courses/categories/${encodeURIComponent(name)}`), "Category deleted.")} />
       ) : section === "announcements" ? (
@@ -417,6 +433,11 @@ export default function AdminManagementPage() {
           onApproval={(user, approvalStatus, reason) => runAction(`approval-${user.id}`, () => api.patch(`/users/${user.role === "instructor" ? "instructors" : "students"}/${user.id}/approval`, { approval_status: approvalStatus, reason }), `Application ${approvalStatus}.`)}
           onDelete={(user) => runAction(`delete-${user.id}`, () => api.delete(`/users/${user.id}`), "Account deleted.")}
           onPublish={(course, nextStatus) => runAction(`course-${course.id}`, () => api.patch(`/courses/${course.id}`, { status: nextStatus }), `Course ${nextStatus}.`)}
+          onEnrollmentStatus={(enrollment, nextStatus) => runAction(
+            `enrollment-${enrollment.id}`,
+            () => api.patch(`/enrollments/${enrollment.id}/status`, { status: nextStatus }),
+            nextStatus === "active" ? "Enrollment approved." : nextStatus === "rejected" ? "Enrollment request rejected." : "Enrollment cancelled.",
+          )}
           onExport={() => downloadCsv(`${section}-page-${page}.csv`, rows)}
         />
       )}
@@ -445,7 +466,7 @@ function PeopleAcademicPanel(props) {
     status, setStatus, statuses, role, setRole,     expandedId, setExpandedId, courseCategory, setCourseCategory,
     courseInstructor, setCourseInstructor, courseCategories, instructorOptions,
     enrollmentOptions, manualEnrollment, setManualEnrollment, onManualEnrollment,
-    busy, onStatus, onApproval, onDelete, onPublish, onExport,
+    busy, onStatus, onApproval, onDelete, onPublish, onEnrollmentStatus, onExport,
   } = props;
   const [manualEnrollmentOpen, setManualEnrollmentOpen] = useState(false);
   const isPeople = ["students", "instructors", "approvals", "accounts"].includes(section);
@@ -539,7 +560,7 @@ function PeopleAcademicPanel(props) {
       {loading ? <LoadingBlock /> : rows.length === 0 ? <EmptyPanel label="No matching records found." /> : (
         <TableFrame>
           <thead><tr className="border-b border-slate-100 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-            {(isPeople ? ["Account", "Role", "Account status", "Approval", "Courses / activity", "Joined", "Actions"] : isCourses ? ["Course", "Instructor", "Category", "Status", "Enrollments", "Created", "Actions"] : ["Student", "Course", "Instructor", "Status", "Progress", "Enrolled", "Completed"]).map((heading) => <th key={heading} className="px-4 py-3 font-semibold">{heading}</th>)}
+            {(isPeople ? ["Account", "Role", "Account status", "Approval", "Courses / activity", "Joined", "Actions"] : isCourses ? ["Course", "Instructor", "Category", "Status", "Enrollments", "Created", "Actions"] : ["Student", "Course", "Instructor", "Status", "Progress", "Requested / enrolled", "Completed", "Actions"]).map((heading) => <th key={heading} className="px-4 py-3 font-semibold">{heading}</th>)}
           </tr></thead>
           <tbody className="divide-y divide-slate-100">
             {rows.map((row) => {
@@ -583,7 +604,15 @@ function PeopleAcademicPanel(props) {
                     <td className="px-4 py-4"><div className="flex flex-wrap gap-2">{row.status !== "archived" ? <button disabled={Boolean(busy)} onClick={() => onPublish(row, row.status === "published" ? "draft" : "published")} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-50">{row.status === "published" ? "Unpublish" : "Publish"}</button> : <button disabled={Boolean(busy)} onClick={() => onPublish(row, "draft")} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium">Restore</button>}{row.status !== "archived" ? <button disabled={Boolean(busy)} onClick={() => { if (window.confirm(`Archive “${row.title}”? Existing enrollments and content will be preserved.`)) onPublish(row, "archived"); }} className="rounded-lg border border-amber-200 px-3 py-1.5 text-xs text-amber-800 disabled:opacity-50">Archive</button> : null}</div></td>
                   </> : <>
                     <td className="px-4 py-4"><p className="font-medium text-slate-900">{row.student_name}</p><p className="text-xs text-slate-500">{row.student_email}</p></td>
-                    <td className="px-4 py-4"><Link to={`/courses/${row.course_id}/detail`} className="font-medium text-indigo-700 hover:underline">{row.course_title}</Link></td><td className="px-4 py-4 text-slate-600">{row.instructor_name}</td><td className="px-4 py-4"><StatusPill value={row.status} /></td><td className="px-4 py-4 text-slate-600">{Number(row.progress_percentage || 0).toFixed(1)}%</td><td className="px-4 py-4 text-slate-600">{dateText(row.enrolled_at)}</td><td className="px-4 py-4 text-slate-600">{dateText(row.completed_at)}</td>
+                    <td className="px-4 py-4"><Link to={`/courses/${row.course_id}/detail`} className="font-medium text-indigo-700 hover:underline">{row.course_title}</Link></td><td className="px-4 py-4 text-slate-600">{row.instructor_name}</td><td className="px-4 py-4"><StatusPill value={row.status} /></td><td className="px-4 py-4 text-slate-600">{Number(row.progress_percentage || 0).toFixed(1)}%</td>                    <td className="px-4 py-4 text-slate-600">{dateText(row.requested_at || row.enrolled_at)}</td><td className="px-4 py-4 text-slate-600">{dateText(row.completed_at)}</td>
+                    <td className="px-4 py-4">
+                      {row.status === "pending" ? <div className="flex flex-wrap gap-2">
+                        <button disabled={Boolean(busy)} onClick={() => onEnrollmentStatus(row, "active")} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Approve</button>
+                        <button disabled={Boolean(busy)} onClick={() => onEnrollmentStatus(row, "rejected")} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 disabled:opacity-50">Reject</button>
+                      </div> : row.status === "active" ? (
+                        <button disabled={Boolean(busy)} onClick={() => onEnrollmentStatus(row, "cancelled")} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 disabled:opacity-50">Cancel enrollment</button>
+                      ) : <span className="text-xs text-slate-500">—</span>}
+                    </td>
                   </>}
                 </tr>
               );
@@ -771,7 +800,7 @@ function SettingsPanel({ settings, busy, onSave }) {
   return <div className="max-w-3xl space-y-3">{fields.map(([key, label, type]) => <div key={key} className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
     <div><p className="text-sm font-semibold text-slate-800">{label}</p><p className="mt-1 text-xs text-slate-500">Saved setting: {String(value(key) ?? "not configured")}</p></div>
     <div className="flex min-w-0 items-center gap-2">
-      {type === "checkbox" ? <input type="checkbox" checked={Boolean(value(key))} onChange={(event) => onSave(key, event.target.checked)} className="h-4 w-4 accent-indigo-600" aria-label={label} /> : type === "select" ? <select defaultValue={value(key)} onChange={(event) => onSave(key, event.target.value)} className="max-w-48 rounded-lg border border-slate-200 px-2 py-2 text-sm"><option value="en">English</option><option value="am">Amharic</option><option value="es">Spanish</option><option value="fr">French</option></select> : <><input key={`${key}-${value(key)}`} type={type} defaultValue={value(key) || ""} aria-label={label} className="w-44 rounded-lg border border-slate-200 px-3 py-2 text-sm" /><button disabled={Boolean(busy)} onClick={(event) => onSave(key, event.currentTarget.parentElement.querySelector("input").value)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium disabled:opacity-50">Save</button></>}
+      {type === "checkbox" ? <input type="checkbox" checked={Boolean(value(key))} onChange={(event) => onSave(key, event.target.checked)} className="h-4 w-4 accent-indigo-600" aria-label={label} /> : type === "select" ? <select defaultValue={value(key)} onChange={(event) => onSave(key, event.target.value)} className="max-w-48 rounded-lg border border-slate-200 px-2 py-2 text-sm"><option value="en">English</option><option value="am">Amharic</option><option value="om">Afaan Oromo</option><option value="so">Somali</option><option value="ti">Tigrinya</option><option value="aa">Afar</option></select> : <><input key={`${key}-${value(key)}`} type={type} defaultValue={value(key) || ""} aria-label={label} className="w-44 rounded-lg border border-slate-200 px-3 py-2 text-sm" /><button disabled={Boolean(busy)} onClick={(event) => onSave(key, event.currentTarget.parentElement.querySelector("input").value)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium disabled:opacity-50">Save</button></>}
     </div>
   </div>)}<p className="rounded-xl bg-sky-50 px-4 py-3 text-xs text-sky-900">Only allow-listed configuration values can be changed here. Environment secrets and database credentials are never displayed.</p></div>;
 }

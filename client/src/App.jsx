@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { Route, Routes, useNavigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
 
 import Login from "./pages/Login";
@@ -35,17 +35,6 @@ import ProtectedRoute, {
 } from "./components/ProtectedRoute";
 import RoleWorkspace from "./components/RoleWorkspace";
 
-import { useAuth } from "./context/AuthContext";
-
-function HomeRedirect() {
-  const { loading, isAuthenticated } = useAuth();
-
-  if (loading) {
-    return <PageLoader />;
-  }
-
-  return isAuthenticated ? <Navigate to="/dashboard" replace /> : <PublicDashboard />;
-}
 
 function NotFound() {
   const navigate = useNavigate();
@@ -79,7 +68,7 @@ export default function App() {
   return (
     <Routes>
       {/* Public routes */}
-      <Route path="/" element={<HomeRedirect />} />
+      <Route path="/" element={<PublicDashboard />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/verify-certificate/:code" element={<VerifyCertificate />} />

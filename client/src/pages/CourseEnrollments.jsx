@@ -30,6 +30,7 @@ export default function CourseEnrollments() {
   const [notice, setNotice] = useState("");
 
   const canManage = ["admin", "instructor"].includes(user?.role);
+  const canAdminister = user?.role === "admin";
 
   const fetchEnrollments = useCallback(
     () => getCourseEnrollments(courseId),
@@ -139,8 +140,8 @@ export default function CourseEnrollments() {
         <div className="mx-auto max-w-2xl rounded-2xl border border-white/10 bg-slate-900 p-6">
           <h1 className="text-xl font-bold">Access restricted</h1>
           <p className="mt-2 text-slate-400">
-            This page is for instructors and administrators. The backend also
-            verifies that instructors own the selected course.
+            This page is for administrators and instructors assigned to the
+            selected course. Only administrators can change enrollment status.
           </p>
           <Link to="/courses" className="mt-4 inline-block text-indigo-300">
             Return to courses
@@ -201,7 +202,7 @@ export default function CourseEnrollments() {
           </div>
         )}
 
-        <div className="mb-6 grid gap-4 sm:grid-cols-2">
+        <div className="mb-6 grid gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
             <p className="text-sm text-slate-400">Total enrollments</p>
             <p className="mt-2 text-3xl font-bold">{enrollments.length}</p>
@@ -209,6 +210,12 @@ export default function CourseEnrollments() {
           <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
             <p className="text-sm text-slate-400">Active enrollments</p>
             <p className="mt-2 text-3xl font-bold text-emerald-300">{activeCount}</p>
+          </div>
+          <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
+            <p className="text-sm text-slate-400">Pending requests</p>
+            <p className="mt-2 text-3xl font-bold text-amber-300">
+              {enrollments.filter((item) => item.status === "pending").length}
+            </p>
           </div>
         </div>
 
@@ -295,12 +302,33 @@ export default function CourseEnrollments() {
                       </div>
                     </td>
                     <td className="px-5 py-4 text-slate-400">
-                      {enrollment.created_at
-                        ? new Date(enrollment.created_at).toLocaleDateString()
+                      {(enrollment.requested_at || enrollment.created_at)
+                        ? new Date(enrollment.requested_at || enrollment.created_at).toLocaleDateString()
                         : "—"}
                     </td>
                     <td className="px-5 py-4">
-                      {enrollment.status === "active" ? (
+                      {canAdminister && enrollment.status === "pending" ? (
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={busyId === enrollment.id}
+                            onClick={() => changeStatus(enrollment, "active")}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/20 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="h-4 w-4" />
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === enrollment.id}
+                            onClick={() => changeStatus(enrollment, "rejected")}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-red-400/20 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-500/10 disabled:opacity-50"
+                          >
+                            <XCircle className="h-4 w-4" />
+                            Reject
+                          </button>
+                        </div>
+                      ) : canAdminister && enrollment.status === "active" ? (
                         <button
                           type="button"
                           disabled={busyId === enrollment.id}
@@ -314,7 +342,8 @@ export default function CourseEnrollments() {
                           )}
                           Cancel
                         </button>
-                      ) : enrollment.status === "cancelled" ? (
+                      ) : canAdminister &&
+                        ["cancelled", "rejected"].includes(enrollment.status) ? (
                         <button
                           type="button"
                           disabled={busyId === enrollment.id}
@@ -329,8 +358,14 @@ export default function CourseEnrollments() {
                           Activate
                         </button>
                       ) : (
-                        <span className="text-xs text-emerald-300">
-                          Completed
+                        <span className="text-xs text-slate-400">
+                          {enrollment.status === "completed"
+                            ? "Completed"
+                            : enrollment.status === "pending"
+                              ? "Awaiting admin review"
+                              : canAdminister
+                                ? "No action"
+                                : "Administrator action required"}
                         </span>
                       )}
                     </td>

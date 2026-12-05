@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { useLanguage } from "../context/LanguageContext";
 import {
   closeAttendanceSession,
   createAttendanceSession,
@@ -49,12 +50,13 @@ function formatDate(value) {
 }
 
 function Panel({ title, icon: Icon, children, action }) {
+  const { t } = useLanguage();
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
           {Icon ? <Icon className="h-5 w-5 text-indigo-600" aria-hidden="true" /> : null}
-          {title}
+          {t(title)}
         </h2>
         {action}
       </header>
@@ -64,11 +66,12 @@ function Panel({ title, icon: Icon, children, action }) {
 }
 
 function StatCard({ title, value, detail, icon: Icon }) {
+  const { t } = useLanguage();
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-slate-500">{title}</p>
+          <p className="text-sm font-medium text-slate-500">{t(title)}</p>
           <p className="mt-2 text-3xl font-bold text-slate-900">{value}</p>
           {detail ? <p className="mt-1 text-xs text-slate-500">{detail}</p> : null}
         </div>
@@ -81,6 +84,7 @@ function StatCard({ title, value, detail, icon: Icon }) {
 }
 
 function Notice({ error, success }) {
+  const { t } = useLanguage();
   if (!error && !success) return null;
   return (
     <p
@@ -91,12 +95,13 @@ function Notice({ error, success }) {
           : "border-emerald-200 bg-emerald-50 text-emerald-800"
       }`}
     >
-      {error || success}
+      {t(error || success)}
     </p>
   );
 }
 
 function StatusBadge({ status }) {
+  const { t } = useLanguage();
   const styles = {
     present: "bg-emerald-100 text-emerald-800",
     absent: "bg-rose-100 text-rose-800",
@@ -111,12 +116,13 @@ function StatusBadge({ status }) {
   };
   return (
     <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${styles[status] || "bg-slate-100 text-slate-700"}`}>
-      {status}
+      {t(status)}
     </span>
   );
 }
 
 function StudentAttendance() {
+  const { t } = useLanguage();
   const [attendance, setAttendance] = useState({ courses: [], history: [] });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -186,9 +192,9 @@ function StudentAttendance() {
     <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-7">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-indigo-600">My learning</p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-950">Attendance</h1>
-          <p className="mt-2 text-sm text-slate-600">Review your course attendance and request a correction when needed.</p>
+          <p className="text-sm font-semibold text-indigo-600">{t("My learning")}</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-950">{t("Attendance")}</h1>
+          <p className="mt-2 text-sm text-slate-600">{t("Review your course attendance and request a correction when needed.")}</p>
         </div>
         <button type="button" onClick={load} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
           <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh
@@ -295,6 +301,7 @@ function StudentAttendance() {
 }
 
 function ManagerAttendance({ role }) {
+  const { t } = useLanguage();
   const isAdmin = role === "admin";
   const [courses, setCourses] = useState([]);
   const [sessions, setSessions] = useState([]);
@@ -548,9 +555,9 @@ function ManagerAttendance({ role }) {
     <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-7">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-indigo-600">{isAdmin ? "Administrator tools" : "Teaching tools"}</p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-950">Attendance management</h1>
-          <p className="mt-2 text-sm text-slate-600">{isAdmin ? "Review institution-wide attendance, policies, corrections, and audit history." : "Create sessions, mark enrolled students, and review correction requests."}</p>
+          <p className="text-sm font-semibold text-indigo-600">{t(isAdmin ? "Administrator tools" : "Teaching tools")}</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-950">{t("Attendance management")}</h1>
+          <p className="mt-2 text-sm text-slate-600">{t(isAdmin ? "Review institution-wide attendance, policies, corrections, and audit history." : "Create sessions, mark enrolled students, and review correction requests.")}</p>
         </div>
         <button type="button" onClick={loadManagerData} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
           <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh

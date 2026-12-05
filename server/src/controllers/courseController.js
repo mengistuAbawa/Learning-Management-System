@@ -16,10 +16,6 @@ function slugify(value) {
     .slice(0, 150);
 }
 
-function isManager(user) {
-  return user.role === "admin" || user.role === "instructor";
-}
-
 function canManageCourse(user, course) {
   return (
     user.role === "admin" ||
@@ -88,6 +84,96 @@ function validateCourseInput(body, { partial = false } = {}) {
       errors.push(`Level must be one of: ${ALLOWED_LEVELS.join(", ")}.`);
     } else {
       data.level = level.trim().toLowerCase();
+    }
+  }
+
+  if (!partial || body.instructor_id !== undefined) {
+    const instructorId = body.instructor_id;
+    if (
+      (typeof instructorId !== "number" && typeof instructorId !== "string") ||
+      !/^[1-9]\d*$/.test(String(instructorId))
+    ) {
+      errors.push("Select a valid instructor.");
+    } else {
+      data.instructor_id = String(instructorId);
+    }
+  }
+
+  if (!partial || body.course_code !== undefined) {
+    const courseCode =
+      typeof body.course_code === "string" ? body.course_code.trim() : "";
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/.test(courseCode)) {
+      errors.push("Course code must contain 2 to 40 letters, numbers, dashes, or underscores.");
+    } else {
+      data.course_code = courseCode.toUpperCase();
+    }
+  }
+
+  if (!partial || body.duration_hours !== undefined) {
+    const duration =
+      body.duration_hours === null || body.duration_hours === ""
+        ? null
+        : Number(body.duration_hours);
+    if (
+      duration !== null &&
+      (!Number.isFinite(duration) || duration <= 0 || duration > 10000)
+    ) {
+      errors.push("Course duration must be greater than 0 and no more than 10,000 hours.");
+    } else {
+      data.duration_hours = duration;
+    }
+  }
+
+  if (!partial || body.capacity !== undefined) {
+    const capacity =
+      body.capacity === null || body.capacity === ""
+        ? null
+        : Number(body.capacity);
+    if (
+      capacity !== null &&
+      (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 1000000)
+    ) {
+      errors.push("Capacity must be a positive whole number or left blank for unlimited.");
+    } else {
+      data.capacity = capacity;
+    }
+  }
+
+  for (const field of ["enrollment_starts_at", "enrollment_ends_at"]) {
+    if (!partial || body[field] !== undefined) {
+      const value = body[field];
+      if (value === null || value === "") {
+        data[field] = null;
+      } else if (
+        typeof value === "string" &&
+        value.length <= 64 &&
+        !Number.isNaN(Date.parse(value))
+      ) {
+        data[field] = new Date(value).toISOString();
+      } else {
+        errors.push(`${field === "enrollment_starts_at" ? "Enrollment start" : "Enrollment end"} must be a valid date and time.`);
+      }
+    }
+  }
+
+  if (
+    data.enrollment_starts_at &&
+    data.enrollment_ends_at &&
+    Date.parse(data.enrollment_ends_at) <= Date.parse(data.enrollment_starts_at)
+  ) {
+    errors.push("Enrollment end must be after the enrollment start.");
+  }
+
+  for (const field of ["learning_objectives", "prerequisites"]) {
+    if (!partial || body[field] !== undefined) {
+      const value = body[field];
+      if (value === null || value === "") {
+        data[field] = null;
+      } else if (typeof value === "string" && value.trim().length <= 10000) {
+        data[field] = value.trim() || null;
+      } else {
+        errors.push(`${field === "learning_objectives" ? "Learning objectives" : "Prerequisites"} must be no more than 10,000 characters.`);
+      }
     }
   }
 
@@ -259,7 +345,10 @@ async function listCourses(req, res) {
 
     const result = await pool.query(
       `SELECT c.id, c.instructor_id, c.title, c.slug, c.description,
-              c.category, c.level, c.thumbnail_url, c.price, c.status,
+              c.category, c.level, c.thumbnail_url, c.price, c.course_code,
+              c.duration_hours, c.capacity, c.enrollment_starts_at,
+              c.enrollment_ends_at, c.learning_objectives, c.prerequisites,
+              c.status,
               c.published_at, c.created_at, c.updated_at,
               u.full_name AS instructor_name, u.avatar_url AS instructor_avatar,
               COUNT(e.id)::int AS enrollment_count
@@ -268,7 +357,10 @@ async function listCourses(req, res) {
        LEFT JOIN enrollments e ON e.course_id = c.id AND e.status IN ('active', 'completed')
        ${filters.where}
        GROUP BY c.id, c.instructor_id, c.title, c.slug, c.description, c.category, 
-                c.level, c.thumbnail_url, c.price, c.status, c.published_at, 
+                c.level, c.thumbnail_url, c.price, c.course_code,
+                c.duration_hours, c.capacity, c.enrollment_starts_at,
+                c.enrollment_ends_at, c.learning_objectives, c.prerequisites,
+                c.status, c.published_at, 
                 c.created_at, c.updated_at, u.id, u.full_name, u.avatar_url
        ORDER BY ${sort}
        LIMIT $${filters.values.length + 1}
@@ -303,7 +395,10 @@ async function getCourseById(req, res) {
 
     const result = await pool.query(
       `SELECT c.id, c.instructor_id, c.title, c.slug, c.description,
-              c.category, c.level, c.thumbnail_url, c.price, c.status,
+              c.category, c.level, c.thumbnail_url, c.price, c.course_code,
+              c.duration_hours, c.capacity, c.enrollment_starts_at,
+              c.enrollment_ends_at, c.learning_objectives, c.prerequisites,
+              c.status,
               c.published_at, c.created_at, c.updated_at,
               u.id AS instructor_id, u.full_name AS instructor_name, 
               u.avatar_url AS instructor_avatar, u.bio AS instructor_bio,
@@ -317,7 +412,10 @@ async function getCourseById(req, res) {
        LEFT JOIN lessons l ON l.module_id = m.id
        WHERE c.id = $1
        GROUP BY c.id, c.instructor_id, c.title, c.slug, c.description, c.category,
-                c.level, c.thumbnail_url, c.price, c.status, c.published_at,
+                c.level, c.thumbnail_url, c.price, c.course_code,
+                c.duration_hours, c.capacity, c.enrollment_starts_at,
+                c.enrollment_ends_at, c.learning_objectives, c.prerequisites,
+                c.status, c.published_at,
                 c.created_at, c.updated_at, u.id, u.full_name, u.avatar_url, u.bio
        LIMIT 1`,
       [id],
@@ -379,40 +477,63 @@ async function getCourseById(req, res) {
 }
 
 async function createCourse(req, res) {
+  if (req.user?.role !== "admin") {
+    return res.status(403).json({
+      success: false,
+      message: "Only administrators can create courses.",
+    });
+  }
+
+  const { errors, data } = validateCourseInput(req.body);
+
+  if (errors.length) {
+    return res.status(400).json({
+      success: false,
+      message: "Please correct the course information.",
+      errors,
+    });
+  }
+
+  const client = await pool.connect();
+  let inTransaction = false;
+
   try {
-    if (!isManager(req.user)) {
-      return res.status(403).json({
-        success: false,
-        message: "Only instructors and administrators can create courses.",
-      });
-    }
+    await client.query("BEGIN");
+    inTransaction = true;
+    const instructorResult = await client.query(
+      `SELECT id FROM users
+       WHERE id = $1 AND role = 'instructor'
+         AND is_active = TRUE AND approval_status = 'approved'
+       FOR SHARE`,
+      [data.instructor_id],
+    );
 
-    const { errors, data } = validateCourseInput(req.body);
-
-    if (errors.length) {
+    if (!instructorResult.rowCount) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
       return res.status(400).json({
         success: false,
-        message: "Please correct the course information.",
-        errors,
+        message: "Select an active, approved instructor.",
       });
     }
 
     const slug = await generateUniqueSlug(data.title);
-    const instructorId = req.user.id;
-
-    // Instructors can publish their own course; admins can also create courses.
     const publishedAt = data.status === "published" ? new Date() : null;
-
-    const result = await pool.query(
+    const result = await client.query(
       `INSERT INTO courses
          (instructor_id, title, slug, description, category, level,
-          thumbnail_url, price, status, published_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          thumbnail_url, price, course_code, duration_hours, capacity,
+          enrollment_starts_at, enrollment_ends_at, learning_objectives,
+          prerequisites, status, published_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+               $14, $15, $16, $17)
        RETURNING id, instructor_id, title, slug, description, category,
-                 level, thumbnail_url, price, status, published_at,
+                 level, thumbnail_url, price, course_code, duration_hours,
+                 capacity, enrollment_starts_at, enrollment_ends_at,
+                 learning_objectives, prerequisites, status, published_at,
                  created_at, updated_at`,
       [
-        instructorId,
+        data.instructor_id,
         data.title,
         slug,
         data.description,
@@ -420,10 +541,29 @@ async function createCourse(req, res) {
         data.level,
         data.thumbnail_url,
         data.price,
+        data.course_code,
+        data.duration_hours,
+        data.capacity,
+        data.enrollment_starts_at,
+        data.enrollment_ends_at,
+        data.learning_objectives,
+        data.prerequisites,
         data.status,
         publishedAt,
       ],
     );
+
+    await client.query(
+      `INSERT INTO notifications (user_id, type, title, message, link_url)
+       VALUES ($1, 'course_assignment', 'Course assignment', $2, $3)`,
+      [
+        data.instructor_id,
+        `You have been assigned to "${data.title}".`,
+        `/courses/${result.rows[0].id}/detail`,
+      ],
+    );
+    await client.query("COMMIT");
+    inTransaction = false;
 
     return res.status(201).json({
       success: true,
@@ -431,11 +571,14 @@ async function createCourse(req, res) {
       course: publicCourse(result.rows[0]),
     });
   } catch (error) {
+    if (inTransaction) await client.query("ROLLBACK");
     if (error.code === "23505") {
+      const codeConflict = error.constraint === "idx_courses_course_code";
       return res.status(409).json({
         success: false,
-        message:
-          "A course with this slug already exists. Try a different title.",
+        message: codeConflict
+          ? "That course code is already in use."
+          : "A course with this slug already exists. Try a different title.",
       });
     }
 
@@ -444,48 +587,98 @@ async function createCourse(req, res) {
       success: false,
       message: "Unable to create the course.",
     });
+  } finally {
+    client.release();
   }
 }
 
 async function updateCourse(req, res) {
+  if (req.user?.role !== "admin") {
+    return res.status(403).json({
+      success: false,
+      message: "Only administrators can update courses.",
+    });
+  }
+
+  const { errors, data } = validateCourseInput(req.body, { partial: true });
+
+  if (errors.length) {
+    return res.status(400).json({
+      success: false,
+      message: "Please correct the course information.",
+      errors,
+    });
+  }
+
+  if (Object.keys(data).length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Provide at least one field to update.",
+    });
+  }
+
+  const client = await pool.connect();
+  let inTransaction = false;
+
   try {
     const { id } = req.params;
-    const found = await pool.query(
-      "SELECT id, instructor_id, status FROM courses WHERE id = $1",
+    await client.query("BEGIN");
+    inTransaction = true;
+    const found = await client.query(
+      `SELECT id, instructor_id, status, enrollment_starts_at,
+              enrollment_ends_at
+       FROM courses WHERE id = $1 FOR UPDATE`,
       [id],
     );
 
     const existing = found.rows[0];
 
     if (!existing) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
       return res.status(404).json({
         success: false,
         message: "Course not found.",
       });
     }
 
-    if (!canManageCourse(req.user, existing)) {
-      return res.status(403).json({
+    const startDate =
+      data.enrollment_starts_at !== undefined
+        ? data.enrollment_starts_at
+        : existing.enrollment_starts_at;
+    const endDate =
+      data.enrollment_ends_at !== undefined
+        ? data.enrollment_ends_at
+        : existing.enrollment_ends_at;
+    if (
+      startDate &&
+      endDate &&
+      Date.parse(endDate) <= Date.parse(startDate)
+    ) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(400).json({
         success: false,
-        message: "You can only update your own courses.",
+        message: "Enrollment end must be after the enrollment start.",
       });
     }
 
-    const { errors, data } = validateCourseInput(req.body, { partial: true });
-
-    if (errors.length) {
-      return res.status(400).json({
-        success: false,
-        message: "Please correct the course information.",
-        errors,
-      });
-    }
-
-    if (Object.keys(data).length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Provide at least one field to update.",
-      });
+    if (data.instructor_id !== undefined) {
+      const instructorResult = await client.query(
+        `SELECT id FROM users
+         WHERE id = $1 AND role = 'instructor'
+           AND is_active = TRUE AND approval_status = 'approved'
+         FOR SHARE`,
+        [data.instructor_id],
+      );
+      if (!instructorResult.rowCount) {
+        await client.query("ROLLBACK");
+        inTransaction = false;
+        return res.status(400).json({
+          success: false,
+          message: "Select an active, approved instructor.",
+        });
+      }
     }
 
     const fields = [];
@@ -502,11 +695,19 @@ async function updateCourse(req, res) {
     }
 
     for (const field of [
+      "instructor_id",
       "description",
       "category",
       "level",
       "thumbnail_url",
       "price",
+      "course_code",
+      "duration_hours",
+      "capacity",
+      "enrollment_starts_at",
+      "enrollment_ends_at",
+      "learning_objectives",
+      "prerequisites",
       "status",
     ]) {
       if (data[field] !== undefined) setField(field, data[field]);
@@ -523,26 +724,48 @@ async function updateCourse(req, res) {
     fields.push("updated_at = NOW()");
     values.push(id);
 
-    const result = await pool.query(
+    const result = await client.query(
       `UPDATE courses
        SET ${fields.join(", ")}
        WHERE id = $${values.length}
        RETURNING id, instructor_id, title, slug, description, category,
-                 level, thumbnail_url, price, status, published_at,
+                 level, thumbnail_url, price, course_code, duration_hours,
+                 capacity, enrollment_starts_at, enrollment_ends_at,
+                 learning_objectives, prerequisites, status, published_at,
                  created_at, updated_at`,
       values,
     );
 
+    if (
+      data.instructor_id !== undefined &&
+      String(data.instructor_id) !== String(existing.instructor_id)
+    ) {
+      await client.query(
+        `INSERT INTO notifications (user_id, type, title, message, link_url)
+         VALUES ($1, 'course_assignment', 'Course assignment', $2, $3)`,
+        [
+          data.instructor_id,
+          `You have been assigned to "${result.rows[0].title}".`,
+          `/courses/${id}/detail`,
+        ],
+      );
+    }
+
+    await client.query("COMMIT");
+    inTransaction = false;
     return res.status(200).json({
       success: true,
       message: "Course updated successfully.",
       course: publicCourse(result.rows[0]),
     });
   } catch (error) {
+    if (inTransaction) await client.query("ROLLBACK");
     if (error.code === "23505") {
       return res.status(409).json({
         success: false,
-        message: "That course slug already exists.",
+        message: error.constraint === "idx_courses_course_code"
+          ? "That course code is already in use."
+          : "That course slug already exists.",
       });
     }
 
@@ -551,6 +774,8 @@ async function updateCourse(req, res) {
       success: false,
       message: "Unable to update the course.",
     });
+  } finally {
+    client.release();
   }
 }
 
@@ -572,10 +797,10 @@ async function deleteCourse(req, res) {
       });
     }
 
-    if (!canManageCourse(req.user, course)) {
+    if (req.user?.role !== "admin") {
       return res.status(403).json({
         success: false,
-        message: "You can only delete your own courses.",
+        message: "Only administrators can delete courses.",
       });
     }
 

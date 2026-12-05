@@ -69,20 +69,20 @@ router.get("/:id", validateCourseId, courseController.getCourseById);
 
 router.post(
   "/",
-  authorize("instructor", "admin"),
+  authorize("admin"),
   courseController.createCourse,
 );
 
 router.patch(
   "/:id",
-  authorize("instructor", "admin"),
+  authorize("admin"),
   validateCourseId,
   courseController.updateCourse,
 );
 
 router.delete(
   "/:id",
-  authorize("instructor", "admin"),
+  authorize("admin"),
   validateCourseId,
   courseController.deleteCourse,
 );

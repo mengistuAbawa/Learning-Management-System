@@ -52,7 +52,7 @@ use that category.
 Administrators can open a paginated, role-filtered account directory through
 `GET /api/users/accounts?role=student|instructor`. General settings include platform
 name, support email, and public registration access; localization settings allow
-English, Amharic, Spanish, or French and a validated IANA time zone. Integration
+English, Amharic, Afaan Oromo, Somali, Tigrinya, or Afar and a validated IANA time zone. Integration
 credentials are intentionally not managed through this API.
 
 Apply the admin-platform schema migration before starting the updated backend:
@@ -99,6 +99,20 @@ Requests accept up to 100 unique email addresses and enroll eligible students
 in a single transaction. Existing enrollments are reported without duplication;
 cancelled enrollments are reactivated. Only active, approved student accounts
 can be enrolled, and each successful request is audited.
+
+## Attendance management
+
+Attendance management requires the additive PostgreSQL migration. From Windows
+CMD, run it once from the server directory using the configured database:
+
+```cmd
+cd /d D:\xampp\htdocs\LearnSphere-LMS\server
+node scripts\apply-migration.js ..\database\migrations\20261204_attendance_management.sql
+```
+
+The attendance API returns server errors when its tables have not been created.
+Back up an existing database before applying schema changes and track applied
+migrations; the application does not apply migrations automatically.
 
 ## LiveKit virtual classrooms
 

@@ -19,6 +19,7 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
+import { useLanguage } from "../context/LanguageContext";
 
 const dashboardNavigation = {
   student: {
@@ -180,6 +181,7 @@ export default function DashboardSidebar({
   counts = {},
 }) {
   const location = useLocation();
+  const { t } = useLanguage();
   const navigation = dashboardNavigation[role];
   if (!navigation) return null;
   const navigationItems = navigation.sections.flatMap((section) => section.items);
@@ -203,13 +205,13 @@ export default function DashboardSidebar({
       ) : null}
       <aside className={`${responsiveClasses} ${widthClasses} shrink-0`}>
         <nav
-          aria-label={`${navigation.title} navigation`}
+          aria-label={`${t(navigation.title)} navigation`}
           className="h-full overflow-y-auto border-r border-slate-200 bg-white p-2.5 shadow-sm lg:shadow-none"
         >
           <div className={`mb-3 flex items-center ${collapsed && responsive ? "lg:justify-center" : "justify-between"} px-2`}>
               <div className={`min-w-0 ${collapsed && responsive ? "lg:hidden" : ""}`}>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">LearnSphere</p>
-                <h2 className="mt-1 truncate text-sm font-semibold text-slate-900">{navigation.title}</h2>
+                <h2 className="mt-1 truncate text-sm font-semibold text-slate-900">{t(navigation.title)}</h2>
               </div>
             {responsive ? (
               <button
@@ -250,7 +252,7 @@ export default function DashboardSidebar({
                     >
                       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span className={collapsed && responsive ? "lg:hidden" : ""}>
-                        {item.label}
+                        {t(item.label)}
                       </span>
                     </button>
                   ) : (
@@ -279,7 +281,7 @@ export default function DashboardSidebar({
                       }}
                     >
                       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span className={`${collapsed && responsive ? "lg:hidden" : ""} min-w-0 flex-1`}>{item.label}</span>
+                      <span className={`${collapsed && responsive ? "lg:hidden" : ""} min-w-0 flex-1`}>{t(item.label)}</span>
                       {Number(badgeValue) > 0 ? (
                         <span className={`${collapsed && responsive ? "lg:hidden" : ""} rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800`}>
                           {Number(badgeValue) > 99 ? "99+" : badgeValue}

@@ -32,16 +32,35 @@ CREATE TABLE courses (
     description TEXT NOT NULL,
     category VARCHAR(100),
     level VARCHAR(20) NOT NULL DEFAULT 'beginner'
-        CHECK (level IN ('beginner', 'intermediate', 'advanced')),
+        CHECK (level IN ('beginner', 'intermediate', 'advanced', 'all_levels')),
     thumbnail_url TEXT,
     price NUMERIC(10, 2) NOT NULL DEFAULT 0
         CHECK (price >= 0),
+    course_code VARCHAR(40)
+        CHECK (course_code IS NULL OR course_code ~ '^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$'),
+    duration_hours NUMERIC(7, 2)
+        CHECK (duration_hours IS NULL OR duration_hours > 0),
+    capacity INTEGER
+        CHECK (capacity IS NULL OR capacity > 0),
+    enrollment_starts_at TIMESTAMPTZ,
+    enrollment_ends_at TIMESTAMPTZ,
+    learning_objectives TEXT,
+    prerequisites TEXT,
     status VARCHAR(20) NOT NULL DEFAULT 'draft'
         CHECK (status IN ('draft', 'published', 'archived')),
     published_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (
+        enrollment_starts_at IS NULL
+        OR enrollment_ends_at IS NULL
+        OR enrollment_ends_at > enrollment_starts_at
+    )
 );
+
+CREATE UNIQUE INDEX idx_courses_course_code
+    ON courses (UPPER(course_code))
+    WHERE course_code IS NOT NULL;
 
 -- Categories can be created before any courses use them.
 CREATE TABLE course_categories (
@@ -120,12 +139,19 @@ CREATE TABLE enrollments (
     course_id BIGINT NOT NULL REFERENCES courses(id)
         ON DELETE RESTRICT,
     status VARCHAR(20) NOT NULL DEFAULT 'active'
-        CHECK (status IN ('active', 'completed', 'cancelled')),
+        CHECK (status IN ('pending', 'active', 'completed', 'cancelled', 'rejected')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at TIMESTAMPTZ,
+    requested_at TIMESTAMPTZ,
+    reviewed_at TIMESTAMPTZ,
+    reviewed_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
     UNIQUE (student_id, course_id)
 );
+
+CREATE INDEX idx_enrollments_pending_course
+    ON enrollments (course_id, requested_at DESC)
+    WHERE status = 'pending';
 
 -- 6. Lesson completion and progress
 CREATE TABLE lesson_progress (

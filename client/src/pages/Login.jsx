@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import AuthLayout from "../components/AuthLayout";
 import { useAuth } from "../context/AuthContext";
+import { useLanguage } from "../context/LanguageContext";
 
 function getErrorMessage(error) {
   return (
@@ -22,6 +23,7 @@ function getErrorMessage(error) {
 }
 
 export default function Login() {
+  const { t } = useLanguage();
   const { login, isAuthenticated, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -98,7 +100,7 @@ export default function Login() {
             className="flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200"
           >
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
-            <span>{error}</span>
+            <span>{t(error)}</span>
           </div>
         )}
 
@@ -107,7 +109,7 @@ export default function Login() {
             htmlFor="email"
             className="mb-2 block text-sm font-medium text-slate-200"
           >
-            Email address
+            {t("Email address")}
           </label>
           <div className="relative">
             <Mail className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
@@ -131,7 +133,7 @@ export default function Login() {
             htmlFor="password"
             className="mb-2 block text-sm font-medium text-slate-200"
           >
-            Password
+            {t("Password")}
           </label>
           <div className="relative">
             <LockKeyhole className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
@@ -144,13 +146,13 @@ export default function Login() {
               maxLength={128}
               value={form.password}
               onChange={handleChange}
-              placeholder="Enter your password"
+              placeholder={t("Enter your password")}
               className="w-full rounded-xl border border-white/10 bg-slate-900 py-3.5 pl-12 pr-12 text-white outline-none transition placeholder:text-slate-600 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10"
             />
             <button
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={t(showPassword ? "Hide password" : "Show password")}
               className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-400 hover:bg-white/5 hover:text-white"
             >
               {showPassword ? (
@@ -170,11 +172,11 @@ export default function Login() {
           {submitting ? (
             <>
               <LoaderCircle className="h-5 w-5 animate-spin" />
-              Signing in...
+              {t("Signing in...")}
             </>
           ) : (
             <>
-              Sign in
+              {t("Sign in")}
               <ArrowRight className="h-5 w-5" />
             </>
           )}
@@ -182,12 +184,12 @@ export default function Login() {
       </form>
 
       <p className="mt-7 text-center text-sm text-slate-400">
-        Don’t have an account?{" "}
+        {t("Don’t have an account?")}{" "}
         <Link
           to="/register"
           className="font-semibold text-indigo-300 hover:text-indigo-200"
         >
-          Create one
+          {t("Create one")}
         </Link>
       </p>
     </AuthLayout>

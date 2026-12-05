@@ -266,7 +266,7 @@ async function updateSetting(req, res, next) {
       (typeof value !== "string" || value.trim().length < 1 || value.trim().length > 100)) ||
     (key === "public_registration_enabled" && typeof value !== "boolean") ||
     (key === "platform_language" &&
-      !["en", "am", "es", "fr"].includes(value)) ||
+      !["en", "am", "om", "so", "ti", "aa"].includes(value)) ||
     (key === "platform_timezone" &&
       (typeof value !== "string" ||
         value.length > 100 ||

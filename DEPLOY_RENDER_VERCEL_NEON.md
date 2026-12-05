@@ -34,6 +34,7 @@ the Vercel frontend needs the Render API URL at build time.
    node scripts\apply-migration.js ..\database\migrations\20261025_admin_console.sql
    node scripts\apply-migration.js ..\database\migrations\20261025_quiz_manual_grading.sql
    node scripts\apply-migration.js ..\database\migrations\20261025_student_approval.sql
+   node scripts\apply-migration.js ..\database\migrations\20261204_attendance_management.sql
    node scripts\migrate-live-classes.js
    ```
 
@@ -41,6 +42,10 @@ the Vercel frontend needs the Render API URL at build time.
    apply every migration. Do not run `schema.sql` against an existing database,
    and take a Neon backup before applying schema changes to a database with
    data. Track which migrations have been applied.
+   The attendance management API requires
+   `20261204_attendance_management.sql`; if the attendance page returns a
+   server error, verify that this migration has been applied to the configured
+   database before restarting the API.
 
 ## 2. Deploy the API to Render
 

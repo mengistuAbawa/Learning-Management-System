@@ -10,7 +10,14 @@ const ACCOUNT_FILTERS = new Set([
   "rejected",
 ]);
 const COURSE_STATUSES = new Set(["all", "draft", "published", "archived"]);
-const ENROLLMENT_STATUSES = new Set(["all", "active", "completed", "cancelled"]);
+const ENROLLMENT_STATUSES = new Set([
+  "all",
+  "pending",
+  "active",
+  "completed",
+  "cancelled",
+  "rejected",
+]);
 
 function errorResponse(res, status, message) {
   return res.status(status).json({ success: false, message });
@@ -391,7 +398,8 @@ async function getEnrollments(req, res, next) {
          )
          SELECT e.id, e.student_id, u.full_name AS student_name, u.email AS student_email,
                 e.course_id, c.title AS course_title, c.instructor_id,
-                instructor.full_name AS instructor_name, e.status, e.created_at AS enrolled_at,
+                instructor.full_name AS instructor_name, e.status,
+                e.created_at AS enrolled_at, e.requested_at, e.reviewed_at,
                 e.completed_at,
                 CASE WHEN COALESCE(cl.total, 0) = 0 THEN 0
                   ELSE ROUND(100.0 * COALESCE(p.completed, 0) / cl.total, 1)
@@ -403,7 +411,7 @@ async function getEnrollments(req, res, next) {
          LEFT JOIN course_lessons cl ON cl.course_id = c.id
          LEFT JOIN progress p ON p.enrollment_id = e.id
          ${where}
-         ORDER BY e.created_at DESC, e.id DESC
+         ORDER BY COALESCE(e.requested_at, e.created_at) DESC, e.id DESC
          LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
         [...values, pageInfo.limit, pageInfo.offset],
       ),

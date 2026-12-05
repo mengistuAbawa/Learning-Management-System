@@ -281,13 +281,22 @@ test("administrator platform APIs enforce access and persist changes", async (t)
   });
 
   await t.test("localization settings accept supported languages and IANA time zones", async () => {
-    const language = await request("/admin/settings/platform_language", {
+    for (const languageCode of ["en", "am", "om", "so", "ti", "aa"]) {
+      const language = await request("/admin/settings/platform_language", {
+        token: adminToken,
+        method: "PUT",
+        body: { value: languageCode },
+      });
+      assert.equal(language.status, 200);
+      assert.equal(language.body.setting.setting_value, languageCode);
+    }
+
+    const unsupportedLanguage = await request("/admin/settings/platform_language", {
       token: adminToken,
       method: "PUT",
-      body: { value: "am" },
+      body: { value: "fr" },
     });
-    assert.equal(language.status, 200);
-    assert.equal(language.body.setting.setting_value, "am");
+    assert.equal(unsupportedLanguage.status, 400);
 
     const timeZone = await request("/admin/settings/platform_timezone", {
       token: adminToken,

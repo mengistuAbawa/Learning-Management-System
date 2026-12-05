@@ -24,6 +24,63 @@ function isManagerForCourse(user, course) {
   );
 }
 
+async function lockCourse(client, courseId) {
+  const result = await client.query(
+    `SELECT id, title, status, capacity, enrollment_starts_at,
+            enrollment_ends_at, NOW() AS current_time
+     FROM courses
+     WHERE id = $1
+     FOR UPDATE`,
+    [courseId],
+  );
+  return result.rows[0] || null;
+}
+
+function enrollmentWindowError(course) {
+  const now = new Date(course.current_time).getTime();
+  if (
+    course.enrollment_starts_at &&
+    now < new Date(course.enrollment_starts_at).getTime()
+  ) {
+    return "Course enrollment has not opened yet.";
+  }
+  if (
+    course.enrollment_ends_at &&
+    now > new Date(course.enrollment_ends_at).getTime()
+  ) {
+    return "The enrollment period for this course has ended.";
+  }
+  return null;
+}
+
+async function countOccupiedSeats(client, courseId) {
+  const result = await client.query(
+    `SELECT COUNT(*)::int AS count
+     FROM enrollments
+     WHERE course_id = $1 AND status IN ('active', 'completed')`,
+    [courseId],
+  );
+  return result.rows[0].count;
+}
+
+async function notifyAdministrators(client, type, title, message, linkUrl) {
+  await client.query(
+    `INSERT INTO notifications (user_id, type, title, message, link_url)
+     SELECT id, $1, $2, $3, $4
+     FROM users
+     WHERE role = 'admin' AND is_active = TRUE`,
+    [type, title, message, linkUrl],
+  );
+}
+
+async function notifyStudent(client, studentId, type, title, message, linkUrl) {
+  await client.query(
+    `INSERT INTO notifications (user_id, type, title, message, link_url)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [studentId, type, title, message, linkUrl],
+  );
+}
+
 // POST /api/enrollments/courses/:courseId
 async function enrollInCourse(req, res, next) {
   const { courseId } = req.params;
@@ -41,20 +98,33 @@ async function enrollInCourse(req, res, next) {
 
   try {
     await client.query("BEGIN");
-
-    const courseResult = await client.query(
-      `SELECT id, title, status
-       FROM courses
-       WHERE id = $1
-       FOR SHARE`,
-      [courseId],
-    );
-
-    const course = courseResult.rows[0];
+    const course = await lockCourse(client, courseId);
 
     if (!course) {
       await client.query("ROLLBACK");
       return errorResponse(res, 404, "Course not found.");
+    }
+
+    const existingResult = await client.query(
+      `      SELECT id, student_id, course_id, status, requested_at,
+             created_at, updated_at
+       FROM enrollments
+       WHERE student_id = $1 AND course_id = $2
+       FOR UPDATE`,
+      [studentId, courseId],
+    );
+    const existing = existingResult.rows[0];
+
+    if (existing && ["active", "completed", "pending"].includes(existing.status)) {
+      await client.query("COMMIT");
+      return res.status(200).json({
+        success: true,
+        message:
+          existing.status === "pending"
+            ? "Your enrollment request is awaiting administrator approval."
+            : "You are already enrolled in this course.",
+        data: existing,
+      });
     }
 
     if (course.status !== "published") {
@@ -66,42 +136,49 @@ async function enrollInCourse(req, res, next) {
       );
     }
 
-    const result = await client.query(
-      `INSERT INTO enrollments (student_id, course_id, status)
-       VALUES ($1, $2, 'active')
-       ON CONFLICT (student_id, course_id)
-       DO UPDATE SET
-         status = 'active',
-         updated_at = CURRENT_TIMESTAMP
-       WHERE enrollments.status = 'cancelled'
-       RETURNING id, student_id, course_id, status,
-                 created_at, updated_at`,
-      [studentId, courseId],
-    );
-
-    if (result.rowCount === 0) {
-      const existing = await client.query(
-        `SELECT id, student_id, course_id, status,
-                created_at, updated_at
-         FROM enrollments
-         WHERE student_id = $1 AND course_id = $2`,
-        [studentId, courseId],
-      );
-
-      await client.query("COMMIT");
-
-      return res.status(200).json({
-        success: true,
-        message: "You are already enrolled in this course.",
-        data: existing.rows[0],
-      });
+    const closedMessage = enrollmentWindowError(course);
+    if (closedMessage) {
+      await client.query("ROLLBACK");
+      return errorResponse(res, 400, closedMessage);
     }
 
+    const occupiedSeats = await countOccupiedSeats(client, courseId);
+    if (course.capacity !== null && occupiedSeats >= course.capacity) {
+      await client.query("ROLLBACK");
+      return errorResponse(res, 409, "This course has reached its enrollment capacity.");
+    }
+
+    const result = existing
+      ? await client.query(
+          `UPDATE enrollments
+           SET status = 'pending', requested_at = NOW(), reviewed_at = NULL,
+               reviewed_by = NULL, updated_at = NOW()
+           WHERE id = $1
+           RETURNING id, student_id, course_id, status, requested_at,
+                     created_at, updated_at`,
+          [existing.id],
+        )
+      : await client.query(
+          `INSERT INTO enrollments
+             (student_id, course_id, status, requested_at)
+           VALUES ($1, $2, 'pending', NOW())
+           RETURNING id, student_id, course_id, status, requested_at,
+                     created_at, updated_at`,
+          [studentId, courseId],
+        );
+
+    await notifyAdministrators(
+      client,
+      "enrollment_request",
+      "Enrollment request",
+      `A student requested enrollment in "${course.title}".`,
+      "/admin/enrollments",
+    );
     await client.query("COMMIT");
 
     return res.status(201).json({
       success: true,
-      message: "Successfully enrolled in the course.",
+      message: "Your enrollment request was submitted for administrator approval.",
       data: result.rows[0],
     });
   } catch (error) {
@@ -136,14 +213,7 @@ async function enrollStudentAsAdmin(req, res, next) {
   try {
     await client.query("BEGIN");
 
-    const courseResult = await client.query(
-      `SELECT id, title, status
-       FROM courses
-       WHERE id = $1
-       FOR SHARE`,
-      [courseId],
-    );
-    const course = courseResult.rows[0];
+    const course = await lockCourse(client, courseId);
 
     if (!course) {
       await client.query("ROLLBACK");
@@ -153,6 +223,12 @@ async function enrollStudentAsAdmin(req, res, next) {
     if (course.status !== "published") {
       await client.query("ROLLBACK");
       return errorResponse(res, 400, "Students can enroll only in published courses.");
+    }
+
+    const closedMessage = enrollmentWindowError(course);
+    if (closedMessage) {
+      await client.query("ROLLBACK");
+      return errorResponse(res, 400, closedMessage);
     }
 
     const studentResult = await client.query(
@@ -178,14 +254,36 @@ async function enrollStudentAsAdmin(req, res, next) {
       );
     }
 
-    const enrollmentResult = await client.query(
-      `INSERT INTO enrollments (student_id, course_id, status)
-       VALUES ($1, $2, 'active')
-       ON CONFLICT (student_id, course_id)
-       DO UPDATE SET status = 'active', updated_at = CURRENT_TIMESTAMP
-       WHERE enrollments.status = 'cancelled'
-       RETURNING id, student_id, course_id, status, created_at, updated_at`,
+    const existingResult = await client.query(
+      `SELECT status FROM enrollments
+       WHERE student_id = $1 AND course_id = $2
+       FOR UPDATE`,
       [student.id, courseId],
+    );
+    if (
+      existingResult.rows[0] &&
+      ["active", "completed"].includes(existingResult.rows[0].status)
+    ) {
+      await client.query("ROLLBACK");
+      return errorResponse(res, 409, "This student is already enrolled in the course.");
+    }
+
+    const occupiedSeats = await countOccupiedSeats(client, courseId);
+    if (course.capacity !== null && occupiedSeats >= course.capacity) {
+      await client.query("ROLLBACK");
+      return errorResponse(res, 409, "This course has reached its enrollment capacity.");
+    }
+
+    const enrollmentResult = await client.query(
+      `INSERT INTO enrollments
+         (student_id, course_id, status, reviewed_at, reviewed_by)
+       VALUES ($1, $2, 'active', NOW(), $3)
+       ON CONFLICT (student_id, course_id)
+       DO UPDATE SET status = 'active', reviewed_at = NOW(),
+                     reviewed_by = $3, updated_at = NOW()
+       WHERE enrollments.status IN ('pending', 'cancelled', 'rejected')
+       RETURNING id, student_id, course_id, status, created_at, updated_at`,
+      [student.id, courseId, req.user.id],
     );
 
     if (!enrollmentResult.rowCount) {
@@ -193,14 +291,13 @@ async function enrollStudentAsAdmin(req, res, next) {
       return errorResponse(res, 409, "This student is already enrolled in the course.");
     }
 
-    await client.query(
-      `INSERT INTO notifications (user_id, type, title, message, link_url)
-       VALUES ($1, 'enrollment_approved', 'Course enrollment', $2, $3)`,
-      [
-        student.id,
-        `An administrator enrolled you in "${course.title}".`,
-        `/courses/${courseId}/learn`,
-      ],
+    await notifyStudent(
+      client,
+      student.id,
+      "enrollment_approved",
+      "Course enrollment approved",
+      `An administrator enrolled you in "${course.title}".`,
+      `/courses/${courseId}/learn`,
     );
 
     await client.query("COMMIT");
@@ -260,14 +357,7 @@ async function enrollStudentsAsAdmin(req, res, next) {
   try {
     await client.query("BEGIN");
 
-    const courseResult = await client.query(
-      `SELECT id, title, status
-       FROM courses
-       WHERE id = $1
-       FOR SHARE`,
-      [courseId],
-    );
-    const course = courseResult.rows[0];
+    const course = await lockCourse(client, courseId);
 
     if (!course) {
       await client.query("ROLLBACK");
@@ -277,6 +367,12 @@ async function enrollStudentsAsAdmin(req, res, next) {
     if (course.status !== "published") {
       await client.query("ROLLBACK");
       return errorResponse(res, 400, "Students can enroll only in published courses.");
+    }
+
+    const closedMessage = enrollmentWindowError(course);
+    if (closedMessage) {
+      await client.query("ROLLBACK");
+      return errorResponse(res, 400, closedMessage);
     }
 
     const studentResult = await client.query(
@@ -322,6 +418,23 @@ async function enrollStudentsAsAdmin(req, res, next) {
         enrollment.status,
       ]),
     );
+    const toEnroll = students.filter((student) => {
+      const currentStatus = existingByStudent.get(String(student.id));
+      return !["active", "completed"].includes(currentStatus);
+    });
+    const occupiedSeats = await countOccupiedSeats(client, courseId);
+    if (
+      course.capacity !== null &&
+      occupiedSeats + toEnroll.length > course.capacity
+    ) {
+      await client.query("ROLLBACK");
+      return errorResponse(
+        res,
+        409,
+        "There is not enough remaining capacity for all selected students.",
+      );
+    }
+
     const enrolled = [];
     const alreadyEnrolled = [];
 
@@ -333,19 +446,21 @@ async function enrollStudentsAsAdmin(req, res, next) {
         student_email: student.email,
       };
 
-      if (currentStatus && currentStatus !== "cancelled") {
+      if (["active", "completed"].includes(currentStatus)) {
         alreadyEnrolled.push(studentSummary);
         continue;
       }
 
       const enrollmentResult = await client.query(
-        `INSERT INTO enrollments (student_id, course_id, status)
-         VALUES ($1, $2, 'active')
+        `INSERT INTO enrollments
+           (student_id, course_id, status, reviewed_at, reviewed_by)
+         VALUES ($1, $2, 'active', NOW(), $3)
          ON CONFLICT (student_id, course_id)
-         DO UPDATE SET status = 'active', updated_at = CURRENT_TIMESTAMP
-         WHERE enrollments.status = 'cancelled'
+         DO UPDATE SET status = 'active', reviewed_at = NOW(),
+                       reviewed_by = $3, updated_at = NOW()
+         WHERE enrollments.status IN ('pending', 'cancelled', 'rejected')
          RETURNING id, student_id, course_id, status, created_at, updated_at`,
-        [student.id, courseId],
+        [student.id, courseId, req.user.id],
       );
 
       if (enrollmentResult.rowCount === 0) {
@@ -359,14 +474,13 @@ async function enrollStudentsAsAdmin(req, res, next) {
         student_email: student.email,
       });
 
-      await client.query(
-        `INSERT INTO notifications (user_id, type, title, message, link_url)
-         VALUES ($1, 'enrollment_approved', 'Course enrollment', $2, $3)`,
-        [
-          student.id,
-          `An administrator enrolled you in "${course.title}".`,
-          `/courses/${courseId}/learn`,
-        ],
+      await notifyStudent(
+        client,
+        student.id,
+        "enrollment_approved",
+        "Course enrollment approved",
+        `An administrator enrolled you in "${course.title}".`,
+        `/courses/${courseId}/learn`,
       );
     }
 
@@ -401,6 +515,7 @@ async function getMyEnrollments(req, res, next) {
          e.id AS enrollment_id,
          e.status AS enrollment_status,
          e.created_at AS enrolled_at,
+         e.requested_at,
          c.id AS course_id,
          c.title,
          c.slug,
@@ -428,8 +543,10 @@ async function getMyEnrollments(req, res, next) {
        LEFT JOIN lesson_progress lp
          ON lp.lesson_id = l.id AND lp.enrollment_id = e.id
        WHERE e.student_id = $1
-       GROUP BY e.id, e.status, e.created_at, c.id, c.title, c.slug, c.description, c.category, c.level, c.thumbnail_url, c.instructor_id, u.id, u.full_name
-       ORDER BY e.created_at DESC`,
+       GROUP BY e.id, e.status, e.created_at, e.requested_at,
+                c.id, c.title, c.slug, c.description, c.category, c.level,
+                c.thumbnail_url, c.instructor_id, u.id, u.full_name
+       ORDER BY COALESCE(e.requested_at, e.created_at) DESC`,
       [getUserId(req)],
     );
 
@@ -478,7 +595,8 @@ async function getCourseEnrollments(req, res, next) {
     const result = await pool.query(
       `SELECT
          e.id, e.student_id, e.course_id, e.status,
-         e.created_at, e.updated_at,
+         e.created_at, e.updated_at, e.requested_at,
+         e.reviewed_at, e.reviewed_by,
          u.full_name AS student_name,
          u.email AS student_email,
          COUNT(l.id)::int AS total_lessons,
@@ -498,8 +616,10 @@ async function getCourseEnrollments(req, res, next) {
        LEFT JOIN lesson_progress lp
          ON lp.lesson_id = l.id AND lp.enrollment_id = e.id
        WHERE e.course_id = $1 ${studentFilter}
-       GROUP BY e.id, e.student_id, e.course_id, e.status, e.created_at, e.updated_at, u.id, u.full_name, u.email
-       ORDER BY e.created_at DESC`,
+       GROUP BY e.id, e.student_id, e.course_id, e.status, e.created_at,
+                e.updated_at, e.requested_at, e.reviewed_at, e.reviewed_by,
+                u.id, u.full_name, u.email
+       ORDER BY COALESCE(e.requested_at, e.created_at) DESC`,
       params,
     );
 
@@ -510,8 +630,7 @@ async function getCourseEnrollments(req, res, next) {
 }
 
 // PATCH /api/enrollments/:id/status
-// Students may cancel their own enrollment.
-// Course managers may activate or cancel enrollments for their course.
+// Students may cancel their own enrollment; only administrators review requests.
 async function updateEnrollmentStatus(req, res, next) {
   const { id } = req.params;
   const { status } = req.body;
@@ -520,72 +639,133 @@ async function updateEnrollmentStatus(req, res, next) {
     return errorResponse(res, 400, "Invalid enrollment ID.");
   }
 
-  if (!["active", "cancelled"].includes(status)) {
+  if (!["active", "cancelled", "rejected"].includes(status)) {
     return errorResponse(
       res,
       400,
-      "Status must be active or cancelled. Completion is calculated automatically.",
+      "Status must be active, cancelled, or rejected. Completion is calculated automatically.",
     );
   }
 
+  if (req.user?.role !== "admin" && req.user?.role !== "student") {
+    return errorResponse(res, 403, "Only administrators can review enrollments.");
+  }
+
+  const client = await pool.connect();
+  let inTransaction = false;
+
   try {
-    const result = await pool.query(
-      `SELECT e.id, e.student_id, e.course_id, e.status,
-              c.instructor_id
-       FROM enrollments e
-       JOIN courses c ON c.id = e.course_id
-       WHERE e.id = $1`,
+    await client.query("BEGIN");
+    inTransaction = true;
+    const courseIdResult = await client.query(
+      "SELECT course_id FROM enrollments WHERE id = $1",
       [id],
     );
-
-    const enrollment = result.rows[0];
-
-    if (!enrollment) {
+    if (!courseIdResult.rowCount) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
       return errorResponse(res, 404, "Enrollment not found.");
     }
 
-    const manager = isManagerForCourse(req.user, enrollment);
+    const course = await lockCourse(client, courseIdResult.rows[0].course_id);
+    const enrollmentResult = await client.query(
+      `SELECT id, student_id, course_id, status
+       FROM enrollments
+       WHERE id = $1
+       FOR UPDATE`,
+      [id],
+    );
+    const enrollment = enrollmentResult.rows[0];
 
-    const isOwnStudentEnrollment =
+    if (!enrollment || !course) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return errorResponse(res, 404, "Enrollment not found.");
+    }
+
+    const isOwnStudent =
       req.user?.role === "student" &&
-      String(req.user.id) === String(enrollment.student_id) &&
-      status === "cancelled";
-
-    if (!manager && !isOwnStudentEnrollment) {
-      return errorResponse(res, 403, "You cannot update this enrollment.");
+      String(req.user.id) === String(enrollment.student_id);
+    if (isOwnStudent) {
+      if (status !== "cancelled" || !["pending", "active"].includes(enrollment.status)) {
+        await client.query("ROLLBACK");
+        inTransaction = false;
+        return errorResponse(res, 403, "You can only cancel your own pending or active enrollment.");
+      }
+    } else if (req.user?.role !== "admin") {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return errorResponse(res, 403, "Only administrators can update enrollment status.");
     }
 
-    const course = await pool.query(
-      `SELECT status FROM courses WHERE id = $1`,
-      [enrollment.course_id],
-    );
-
-    if (status === "active" && course.rows[0]?.status !== "published") {
-      return errorResponse(
-        res,
-        400,
-        "Only enrollments in published courses can be activated.",
-      );
+    if (
+      status === "rejected" &&
+      enrollment.status !== "pending"
+    ) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return errorResponse(res, 409, "Only pending enrollment requests can be rejected.");
     }
 
-    // Do not permit manual reactivation of a course already completed.
-    if (enrollment.status === "completed" && status === "active") {
-      return errorResponse(
-        res,
-        409,
-        "A completed enrollment cannot be reactivated manually.",
-      );
+    if (status === "active" && course.status !== "published") {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return errorResponse(res, 400, "Only enrollments in published courses can be activated.");
     }
 
-    const updated = await pool.query(
+    if (status === "active" && enrollment.status === "completed") {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return errorResponse(res, 409, "A completed enrollment cannot be reactivated manually.");
+    }
+
+    if (status === "active" && !["active", "pending"].includes(enrollment.status)) {
+      const closedMessage = enrollmentWindowError(course);
+      if (closedMessage) {
+        await client.query("ROLLBACK");
+        inTransaction = false;
+        return errorResponse(res, 400, closedMessage);
+      }
+    }
+
+    if (
+      status === "active" &&
+      !["active", "completed"].includes(enrollment.status) &&
+      course.capacity !== null &&
+      (await countOccupiedSeats(client, course.id)) >= course.capacity
+    ) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return errorResponse(res, 409, "This course has reached its enrollment capacity.");
+    }
+
+    const isAdminDecision = req.user?.role === "admin";
+    const updated = await client.query(
       `UPDATE enrollments
-       SET status = $1, updated_at = CURRENT_TIMESTAMP
+       SET status = $1, updated_at = NOW(),
+           reviewed_at = CASE WHEN $3 THEN NOW() ELSE reviewed_at END,
+           reviewed_by = CASE WHEN $3 THEN $4 ELSE reviewed_by END
        WHERE id = $2
-       RETURNING id, student_id, course_id, status,
-                 created_at, updated_at`,
-      [status, id],
+       RETURNING id, student_id, course_id, status, requested_at,
+                 reviewed_at, reviewed_by, created_at, updated_at`,
+      [status, id, isAdminDecision, req.user.id],
     );
 
+    if (isAdminDecision && ["active", "rejected"].includes(status)) {
+      await notifyStudent(
+        client,
+        enrollment.student_id,
+        status === "active" ? "enrollment_approved" : "enrollment_rejected",
+        status === "active" ? "Course enrollment approved" : "Course enrollment request declined",
+        status === "active"
+          ? `Your request to join "${course.title}" was approved.`
+          : `Your request to join "${course.title}" was declined.`,
+        status === "active" ? `/courses/${course.id}/learn` : "/my-learning",
+      );
+    }
+
+    await client.query("COMMIT");
+    inTransaction = false;
     return res.json({
       success: true,
       message: "Enrollment status updated.",
@@ -593,6 +773,9 @@ async function updateEnrollmentStatus(req, res, next) {
     });
   } catch (error) {
     next(error);
+    if (inTransaction) await client.query("ROLLBACK");
+  } finally {
+    client.release();
   }
 }
 

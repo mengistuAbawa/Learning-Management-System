@@ -6,8 +6,10 @@ import {
   GraduationCap,
   Sparkles,
 } from "lucide-react";
+import { LanguageSwitcher, useLanguage } from "../context/LanguageContext";
 
 export default function AuthLayout({ children, mode = "login" }) {
+  const { t } = useLanguage();
   const isLogin = mode === "login";
 
   return (
@@ -29,7 +31,7 @@ export default function AuthLayout({ children, mode = "login" }) {
                 LearnSphere
               </span>
               <span className="text-xs text-slate-400">
-                Learning without limits
+                {t("Learning without limits")}
               </span>
             </span>
           </Link>
@@ -37,19 +39,18 @@ export default function AuthLayout({ children, mode = "login" }) {
           <div className="relative z-10 max-w-xl">
             <span className="mb-6 inline-flex items-center gap-2 rounded-full border border-indigo-400/20 bg-indigo-400/10 px-4 py-2 text-sm text-indigo-200">
               <Sparkles className="h-4 w-4" />
-              Your learning journey starts here
+              {t("Your learning journey starts here")}
             </span>
 
             <h1 className="text-4xl font-bold leading-tight tracking-tight xl:text-6xl">
-              Learn new skills.
+              {t("Learn new skills.")}
               <span className="mt-2 block bg-gradient-to-r from-indigo-400 to-cyan-300 bg-clip-text text-transparent">
-                Build your future.
+                {t("Build your future.")}
               </span>
             </h1>
 
             <p className="mt-6 max-w-lg text-lg leading-8 text-slate-400">
-              Explore courses, track your progress, complete assessments,
-              and turn your knowledge into real-world skills.
+              {t("Explore courses, track your progress, complete assessments, and turn your knowledge into real-world skills.")}
             </p>
 
             <div className="mt-10 space-y-4">
@@ -60,7 +61,7 @@ export default function AuthLayout({ children, mode = "login" }) {
               ].map((item) => (
                 <div key={item} className="flex items-center gap-3">
                   <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                  <span className="text-slate-300">{item}</span>
+                  <span className="text-slate-300">{t(item)}</span>
                 </div>
               ))}
             </div>
@@ -70,7 +71,7 @@ export default function AuthLayout({ children, mode = "login" }) {
             <span>© {new Date().getFullYear()} LearnSphere LMS</span>
             <span className="flex items-center gap-2">
               <GraduationCap className="h-4 w-4" />
-              Learn. Grow. Achieve.
+              {t("Learn. Grow. Achieve.")}
             </span>
           </div>
         </section>
@@ -79,6 +80,9 @@ export default function AuthLayout({ children, mode = "login" }) {
           <div className="absolute -right-24 -top-24 h-64 w-64 rounded-full bg-indigo-600/10 blur-3xl lg:hidden" />
 
           <div className="relative w-full max-w-md">
+            <div className="mb-5 flex justify-end">
+              <LanguageSwitcher />
+            </div>
             <Link to="/" className="mb-10 inline-flex items-center gap-3 lg:hidden">
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-500">
                 <BookOpen className="h-6 w-6" />
@@ -88,23 +92,22 @@ export default function AuthLayout({ children, mode = "login" }) {
 
             <div className="mb-8">
               <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-indigo-400">
-                Welcome to LearnSphere
+                {t("Welcome to LearnSphere")}
               </p>
               <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-                {isLogin ? "Welcome back" : "Create your account"}
+                {t(isLogin ? "Welcome back" : "Create your account")}
               </h2>
               <p className="mt-3 leading-6 text-slate-400">
                 {isLogin
-                  ? "Sign in to continue your learning journey."
-                  : "Join LearnSphere and start learning new skills."}
+                  ? t("Sign in to continue your learning journey.")
+                  : t("Join LearnSphere and start learning new skills.")}
               </p>
             </div>
 
             {children}
 
             <p className="mt-8 text-center text-xs leading-5 text-slate-500">
-              By continuing, you agree to use LearnSphere responsibly.
-              Keep your account credentials private.
+              {t("By continuing, you agree to use LearnSphere responsibly. Keep your account credentials private.")}
             </p>
 
             <a

@@ -23,6 +23,11 @@ router.post(
 );
 router.get("/my", controller.getMyEnrollments);
 router.get("/courses/:courseId", controller.getCourseEnrollments);
-router.patch("/:id/status", controller.updateEnrollmentStatus);
+router.patch(
+  "/:id/status",
+  authorize("admin", "student"),
+  auditAdminAction,
+  controller.updateEnrollmentStatus,
+);
 
 module.exports = router;

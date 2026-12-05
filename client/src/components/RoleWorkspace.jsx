@@ -3,6 +3,7 @@ import { LogOut, Menu } from "lucide-react";
 import { Outlet, useNavigate } from "react-router-dom";
 import DashboardSidebar from "./DashboardSidebar";
 import { useAuth } from "../context/AuthContext";
+import { LanguageSwitcher, useLanguage } from "../context/LanguageContext";
 
 const roleTitles = {
   student: "Student workspace",
@@ -12,10 +13,11 @@ const roleTitles = {
 
 export default function RoleWorkspace() {
   const { user, logout } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const title = roleTitles[user?.role] || "LearnSphere workspace";
+  const title = t(roleTitles[user?.role] || "LearnSphere workspace");
 
   function handleAction(action) {
     if (action === "logout") {
@@ -54,6 +56,7 @@ export default function RoleWorkspace() {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <LanguageSwitcher />
             <span className="hidden max-w-48 truncate text-sm text-slate-600 sm:block">
               {user?.full_name}
             </span>
@@ -63,7 +66,7 @@ export default function RoleWorkspace() {
               className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Log out</span>
+              <span className="hidden sm:inline">{t("Log out")}</span>
             </button>
           </div>
         </header>

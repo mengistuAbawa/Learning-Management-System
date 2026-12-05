@@ -18,6 +18,7 @@ import {
   Video,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { LanguageSwitcher, useLanguage } from "../context/LanguageContext";
 
 const platformFeatures = [
   {
@@ -123,6 +124,8 @@ function Brand() {
 }
 
 export default function PublicDashboard() {
+  const { t } = useLanguage();
+
   return (
     <main className="min-h-screen overflow-hidden bg-slate-950 text-white">
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
@@ -134,22 +137,23 @@ export default function PublicDashboard() {
         <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-5 px-5 sm:px-8">
           <Brand />
           <nav aria-label="Main navigation" className="hidden items-center gap-7 md:flex">
-            <a href="#overview" className="text-sm text-slate-300 transition hover:text-white">Overview</a>
-            <a href="#features" className="text-sm text-slate-300 transition hover:text-white">Platform</a>
-            <a href="#getting-started" className="text-sm text-slate-300 transition hover:text-white">How to use</a>
+            <a href="#overview" className="text-sm text-slate-300 transition hover:text-white">{t("Overview")}</a>
+            <a href="#features" className="text-sm text-slate-300 transition hover:text-white">{t("Platform")}</a>
+            <a href="#getting-started" className="text-sm text-slate-300 transition hover:text-white">{t("How to use")}</a>
           </nav>
           <div className="flex items-center gap-2 sm:gap-3">
+            <LanguageSwitcher />
             <Link
               to="/login"
               className="rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/5 hover:text-white sm:px-4"
             >
-              Sign in
+              {t("Sign in")}
             </Link>
             <Link
               to="/register"
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-3.5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/40 transition hover:bg-indigo-400 sm:px-4"
             >
-              Get started
+              {t("Get started")}
               <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
@@ -161,25 +165,23 @@ export default function PublicDashboard() {
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-indigo-300/15 bg-indigo-300/[0.07] px-3.5 py-2 text-xs font-semibold tracking-wide text-indigo-200">
               <Sparkles className="h-4 w-4" aria-hidden="true" />
-              A clearer way to learn and teach
+              {t("A clearer way to learn and teach")}
             </div>
             <h1 className="mt-7 text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
-              Learning has a place to
+              {t("Learning has a place to")}
               <span className="block bg-gradient-to-r from-indigo-300 via-sky-300 to-cyan-200 bg-clip-text pb-2 text-transparent">
-                move forward.
+                {t("move forward.")}
               </span>
             </h1>
             <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">
-              LearnSphere brings courses, classes, assessments, and progress
-              together—so students, instructors, and administrators can focus
-              on what matters.
+              {t("LearnSphere brings courses, classes, assessments, and progress together—so students, instructors, and administrators can focus on what matters.")}
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
                 to="/register"
                 className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-bold text-slate-950 transition hover:bg-indigo-100"
               >
-                Create a student account
+                {t("Create a student account")}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
@@ -187,11 +189,11 @@ export default function PublicDashboard() {
                 className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-5 py-3.5 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.08]"
               >
                 <LockKeyhole className="h-4 w-4 text-slate-300" aria-hidden="true" />
-                Sign in to LearnSphere
+                {t("Sign in to LearnSphere")}
               </Link>
             </div>
             <p className="mt-4 text-xs leading-5 text-slate-500">
-              New student accounts need administrator approval before sign-in.
+              {t("New student accounts need administrator approval before sign-in.")}
             </p>
           </div>
 
@@ -200,12 +202,12 @@ export default function PublicDashboard() {
             <div className="relative rounded-[1.75rem] border border-white/10 bg-slate-900/80 p-4 shadow-2xl shadow-black/30 backdrop-blur sm:p-5">
               <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-1 pb-4">
                 <div>
-                  <p className="text-xs font-medium text-slate-400">LEARNER WORKSPACE</p>
-                  <h2 className="mt-1 text-lg font-semibold">Your learning, in view</h2>
+                  <p className="text-xs font-medium text-slate-400">{t("LEARNER WORKSPACE")}</p>
+                  <h2 className="mt-1 text-lg font-semibold">{t("Your learning, in view")}</h2>
                 </div>
                 <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/15 bg-emerald-300/[0.07] px-3 py-1.5 text-xs font-medium text-emerald-200">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-                  Role-based access
+                  {t("Role-based access")}
                 </span>
               </div>
 
@@ -217,8 +219,8 @@ export default function PublicDashboard() {
                     </span>
                     <ArrowUpRight className="h-4 w-4 text-slate-600" aria-hidden="true" />
                   </div>
-                  <p className="mt-5 text-sm font-semibold">Courses</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-400">Lessons and materials together</p>
+                  <p className="mt-5 text-sm font-semibold">{t("Courses")}</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-400">{t("Lessons and materials together")}</p>
                 </div>
                 <div className="rounded-2xl border border-white/[0.08] bg-slate-950/60 p-4">
                   <div className="flex items-center justify-between">
@@ -227,16 +229,16 @@ export default function PublicDashboard() {
                     </span>
                     <ArrowUpRight className="h-4 w-4 text-slate-600" aria-hidden="true" />
                   </div>
-                  <p className="mt-5 text-sm font-semibold">Progress</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-400">Your learning activity at a glance</p>
+                  <p className="mt-5 text-sm font-semibold">{t("Progress")}</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-400">{t("Your learning activity at a glance")}</p>
                 </div>
               </div>
 
               <div className="mt-3 rounded-2xl border border-white/[0.08] bg-slate-950/60 p-4 sm:p-5">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold">Learning journey</p>
-                    <p className="mt-1 text-xs text-slate-400">Tools for each step of the course</p>
+                    <p className="text-sm font-semibold">{t("Learning journey")}</p>
+                    <p className="mt-1 text-xs text-slate-400">{t("Tools for each step of the course")}</p>
                   </div>
                   <span className="grid h-10 w-10 place-items-center rounded-xl bg-violet-400/10 text-violet-300">
                     <Play className="h-4 w-4" aria-hidden="true" />
@@ -248,7 +250,7 @@ export default function PublicDashboard() {
                       <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold ${index === 0 ? "bg-indigo-400/15 text-indigo-200" : "bg-slate-800 text-slate-400"}`}>
                         {index === 0 ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : index + 1}
                       </span>
-                      <span className="truncate text-xs text-slate-300">{step}</span>
+                      <span className="truncate text-xs text-slate-300">{t(step)}</span>
                       {index < 2 ? <span className="h-px min-w-2 flex-1 bg-slate-700" aria-hidden="true" /> : null}
                     </div>
                   ))}
@@ -263,13 +265,13 @@ export default function PublicDashboard() {
                 ].map(({ label, icon: Icon }) => (
                   <span key={label} className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs text-slate-300">
                     <Icon className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                    {label}
+                    {t(label)}
                   </span>
                 ))}
               </div>
             </div>
             <p className="mt-4 text-center text-xs text-slate-500">
-              Progress and performance details are available after you sign in.
+              {t("Progress and performance details are available after you sign in.")}
             </p>
           </div>
         </section>
@@ -286,8 +288,8 @@ export default function PublicDashboard() {
                   <Check className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-white">{item.label}</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-400">{item.detail}</p>
+                  <p className="text-sm font-semibold text-white">{t(item.label)}</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-400">{t(item.detail)}</p>
                 </div>
               </div>
             ))}
@@ -296,13 +298,12 @@ export default function PublicDashboard() {
 
         <section id="features" className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24">
           <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-300">The platform</p>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-300">{t("The platform")}</p>
             <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
-              Everything around learning, in one system.
+              {t("Everything around learning, in one system.")}
             </h2>
             <p className="mt-4 leading-7 text-slate-400">
-              LearnSphere supports the full learning cycle—from course content
-              and live teaching to feedback, attendance, and achievement.
+              {t("LearnSphere supports the full learning cycle—from course content and live teaching to feedback, attendance, and achievement.")}
             </p>
           </div>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -311,8 +312,8 @@ export default function PublicDashboard() {
                 <span className={`grid h-11 w-11 place-items-center rounded-xl ring-1 ${color}`}>
                   <Icon className="h-5 w-5" aria-hidden="true" />
                 </span>
-                <h3 className="mt-5 text-base font-semibold">{title}</h3>
-                <p className="mt-2 text-sm leading-6 text-slate-400">{description}</p>
+                <h3 className="mt-5 text-base font-semibold">{t(title)}</h3>
+                <p className="mt-2 text-sm leading-6 text-slate-400">{t(description)}</p>
               </article>
             ))}
           </div>
@@ -321,17 +322,17 @@ export default function PublicDashboard() {
         <section className="border-y border-white/[0.07] bg-gradient-to-b from-white/[0.025] to-transparent">
           <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24">
             <div className="max-w-2xl">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-300">Designed around your role</p>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-300">{t("Designed around your role")}</p>
               <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
-                The right tools for each learner in the system.
+                {t("The right tools for each learner in the system.")}
               </h2>
             </div>
             <div className="mt-9 grid gap-4 lg:grid-cols-3">
               {roleWorkspaces.map(({ icon: Icon, title, description, color }) => (
                 <article key={title} className="rounded-2xl border border-white/[0.08] bg-slate-950/60 p-6">
                   <Icon className={`h-6 w-6 ${color}`} aria-hidden="true" />
-                  <h3 className="mt-4 text-lg font-semibold">{title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-400">{description}</p>
+                  <h3 className="mt-4 text-lg font-semibold">{t(title)}</h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-400">{t(description)}</p>
                 </article>
               ))}
             </div>
@@ -340,16 +341,15 @@ export default function PublicDashboard() {
 
         <section id="getting-started" className="mx-auto grid max-w-7xl gap-12 px-5 py-20 sm:px-8 sm:py-24 lg:grid-cols-[0.8fr_1.2fr]">
           <div className="max-w-lg">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">Getting started</p>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">{t("Getting started")}</p>
             <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
-              Your first steps are simple.
+              {t("Your first steps are simple.")}
             </h2>
             <p className="mt-4 leading-7 text-slate-400">
-              Sign in with an approved account to reach your personal workspace.
-              New to LearnSphere? Follow these steps to get started.
+              {t("Sign in with an approved account to reach your personal workspace. New to LearnSphere? Follow these steps to get started.")}
             </p>
             <Link to="/login" className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-indigo-300 transition hover:text-indigo-200">
-              Already have an account? Sign in
+              {t("Already have an account? Sign in")}
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
@@ -358,8 +358,8 @@ export default function PublicDashboard() {
               <li key={step.number} className="flex gap-4 rounded-2xl border border-white/[0.08] bg-slate-900/50 p-5 sm:gap-5 sm:p-6">
                 <span className="pt-0.5 font-mono text-sm font-semibold text-indigo-300">{step.number}</span>
                 <div>
-                  <h3 className="font-semibold">{step.title}</h3>
-                  <p className="mt-1.5 text-sm leading-6 text-slate-400">{step.description}</p>
+                  <h3 className="font-semibold">{t(step.title)}</h3>
+                  <p className="mt-1.5 text-sm leading-6 text-slate-400">{t(step.description)}</p>
                 </div>
               </li>
             ))}
@@ -370,21 +370,21 @@ export default function PublicDashboard() {
           <div className="relative overflow-hidden rounded-3xl border border-indigo-300/15 bg-gradient-to-br from-indigo-500/15 via-slate-900 to-cyan-500/[0.08] p-7 sm:p-10 lg:flex lg:items-center lg:justify-between lg:gap-10">
             <div className="absolute -right-20 -top-32 h-72 w-72 rounded-full bg-indigo-400/10 blur-3xl" aria-hidden="true" />
             <div className="relative max-w-2xl">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-200">Ready when you are</p>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-200">{t("Ready when you are")}</p>
               <h2 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-                Start your next learning chapter.
+                {t("Start your next learning chapter.")}
               </h2>
               <p className="mt-3 text-sm leading-6 text-slate-300">
-                Create a student account or sign in to continue to your LearnSphere workspace.
+                {t("Create a student account or sign in to continue to your LearnSphere workspace.")}
               </p>
             </div>
             <div className="relative mt-6 flex shrink-0 flex-wrap gap-3 lg:mt-0">
               <Link to="/register" className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-indigo-100">
-                Create account
+                {t("Create account")}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link to="/login" className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/[0.1]">
-                Sign in
+                {t("Sign in")}
                 <LockKeyhole className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
@@ -394,9 +394,9 @@ export default function PublicDashboard() {
         <footer className="border-t border-white/[0.08]">
           <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-7 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-8">
             <Brand />
-            <p>© {new Date().getFullYear()} LearnSphere LMS. Learn. Grow. Achieve.</p>
+            <p>© {new Date().getFullYear()} LearnSphere LMS. {t("Learn. Grow. Achieve.")}</p>
             <a href="#overview" className="inline-flex items-center gap-2 transition hover:text-slate-300">
-              Back to top
+              {t("Back to top")}
               <ArrowDown className="h-4 w-4 rotate-180" aria-hidden="true" />
             </a>
           </div>
