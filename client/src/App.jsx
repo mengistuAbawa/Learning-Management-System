@@ -4,6 +4,7 @@ import { lazy, Suspense } from "react";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
+import PublicDashboard from "./pages/PublicDashboard";
 import StudentDashboard from "./pages/StudentDashboardEnhanced";
 import InstructorDashboard from "./pages/InstructorDashboardEnhanced";
 import AdminDashboard from "./pages/AdminDashboardEnhanced";
@@ -43,7 +44,7 @@ function HomeRedirect() {
     return <PageLoader />;
   }
 
-  return <Navigate to={isAuthenticated ? "/dashboard" : "/login"} replace />;
+  return isAuthenticated ? <Navigate to="/dashboard" replace /> : <PublicDashboard />;
 }
 
 function NotFound() {
