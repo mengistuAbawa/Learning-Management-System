@@ -46,7 +46,7 @@ function enrollmentWindowError(course) {
   }
   if (
     course.enrollment_ends_at &&
-    now > new Date(course.enrollment_ends_at).getTime()
+    now >= new Date(course.enrollment_ends_at).getTime()
   ) {
     return "The enrollment period for this course has ended.";
   }

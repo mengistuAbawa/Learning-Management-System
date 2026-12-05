@@ -186,7 +186,7 @@ export default function CourseDetail() {
               )}
             </div>
 
-            {isAuthenticated && !isInstructor ? (
+            {isAuthenticated && user?.role === "student" ? (
               <EnrollButton courseId={Number(courseId)} onSuccess={loadCourse} />
             ) : !isAuthenticated ? (
               <Link
@@ -197,7 +197,7 @@ export default function CourseDetail() {
               </Link>
             ) : (
               <div className="rounded-xl bg-slate-800 px-5 py-3 text-center text-sm font-semibold text-slate-300">
-                Instructor view
+                {isInstructor ? "Course management view" : "Administrator view"}
               </div>
             )}
 
@@ -217,6 +217,41 @@ export default function CourseDetail() {
                       {course.level}
                     </span>
                   </div>
+                  {course.course_code ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400">Course code:</span>
+                      <span className="text-white">{course.course_code}</span>
+                    </div>
+                  ) : null}
+                  {course.duration_hours ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400">Duration:</span>
+                      <span className="text-white">{course.duration_hours} hours</span>
+                    </div>
+                  ) : null}
+                  {course.capacity ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400">Capacity:</span>
+                      <span className="text-white">{course.capacity}</span>
+                    </div>
+                  ) : null}
+                  {course.enrollment_starts_at || course.enrollment_ends_at ? (
+                    <div className="space-y-1 pt-2">
+                      <p className="text-xs font-semibold uppercase text-slate-400">
+                        Enrollment period
+                      </p>
+                      <p className="text-xs text-white">
+                        {course.enrollment_starts_at
+                          ? new Date(course.enrollment_starts_at).toLocaleString()
+                          : "Open now"}
+                      </p>
+                      {course.enrollment_ends_at ? (
+                        <p className="text-xs text-slate-400">
+                          Closes {new Date(course.enrollment_ends_at).toLocaleString()}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -236,6 +271,22 @@ export default function CourseDetail() {
               <p className="text-lg leading-7 text-slate-300">
                 {course.description}
               </p>
+              {course.learning_objectives ? (
+                <section className="mt-5 rounded-xl border border-white/10 bg-slate-900/50 p-5">
+                  <h2 className="font-semibold">Learning objectives</h2>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-300">
+                    {course.learning_objectives}
+                  </p>
+                </section>
+              ) : null}
+              {course.prerequisites ? (
+                <section className="mt-4 rounded-xl border border-white/10 bg-slate-900/50 p-5">
+                  <h2 className="font-semibold">Prerequisites</h2>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-300">
+                    {course.prerequisites}
+                  </p>
+                </section>
+              ) : null}
             </div>
 
             {/* Modules */}

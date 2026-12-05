@@ -100,6 +100,32 @@ in a single transaction. Existing enrollments are reported without duplication;
 cancelled enrollments are reactivated. Only active, approved student accounts
 can be enrolled, and each successful request is audited.
 
+## Course administration and enrollment requests
+
+Only administrators can create, edit, publish, archive, delete, or assign a
+course. Each course has one assigned instructor; the instructor must be active
+and approved. The admin course form includes a course code, duration, capacity,
+enrollment dates, learning objectives, and prerequisites. A new instructor
+assignment generates an in-app notification.
+
+Student self-enrollment creates a pending request rather than granting course
+access. Administrators approve or reject pending requests from the enrollment
+management page; approved students receive access only after approval. Requests
+and administrator-created enrollments require a published course within its
+enrollment window and available capacity.
+
+Apply the additive course/enrollment migration once before deploying the
+updated backend. From the server directory, run:
+
+```cmd
+cd /d D:\xampp\htdocs\LearnSphere-LMS\server
+node scripts\apply-migration.js ..\database\migrations\20261205_course_administration_and_enrollment_requests.sql
+```
+
+For Neon, use a direct (non-pooled) database connection for the migration and
+the pooled connection for normal application traffic. The migration does not
+apply automatically.
+
 ## Attendance management
 
 Attendance management requires the additive PostgreSQL migration. From Windows

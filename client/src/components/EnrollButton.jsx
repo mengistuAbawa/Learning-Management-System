@@ -8,12 +8,15 @@ import { enrollInCourse } from "../services/enrollmentService";
 export default function EnrollButton({
   courseId,
   initialEnrolled = false,
-  onEnrolled,
+  initialStatus = null,
+  onSuccess,
 }) {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [enrolled, setEnrolled] = useState(initialEnrolled);
+  const [status, setStatus] = useState(
+    initialStatus || (initialEnrolled ? "active" : null),
+  );
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -36,9 +39,11 @@ export default function EnrollButton({
 
     try {
       const response = await enrollInCourse(courseId);
-      setEnrolled(true);
-      setMessage(response.message || "Enrollment successful.");
-      onEnrolled?.(response.data);
+      setStatus(response.data?.status || "pending");
+      setMessage(
+        response.message || "Your enrollment request is awaiting approval.",
+      );
+      onSuccess?.(response.data);
     } catch (err) {
       setError(
         err.response?.data?.message || "Enrollment failed. Please try again."
@@ -48,12 +53,12 @@ export default function EnrollButton({
     }
   }
 
-  if (enrolled) {
+  if (["active", "completed"].includes(status)) {
     return (
       <div className="space-y-3">
         <p className="inline-flex items-center gap-2 text-sm font-medium text-emerald-400">
           <CheckCircle2 className="h-5 w-5" />
-          You are enrolled
+          {status === "completed" ? "Course completed" : "You are enrolled"}
         </p>
         {message && <p className="text-sm text-slate-300">{message}</p>}
         <button
@@ -63,6 +68,18 @@ export default function EnrollButton({
         >
           Go to course
         </button>
+      </div>
+    );
+  }
+
+  if (status === "pending") {
+    return (
+      <div className="space-y-3">
+        <p className="inline-flex items-center gap-2 text-sm font-medium text-amber-400">
+          <CheckCircle2 className="h-5 w-5" />
+          Awaiting administrator approval
+        </p>
+        {message ? <p className="text-sm text-slate-300">{message}</p> : null}
       </div>
     );
   }

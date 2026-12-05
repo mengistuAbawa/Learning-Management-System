@@ -14,6 +14,8 @@ let studentId;
 let pendingStudentId;
 let adminId;
 let courseId;
+let capacityCourseId;
+let endedCourseId;
 let enrollmentId;
 let adminEnrollmentId;
 let bulkStudentIds = [];
@@ -130,8 +132,21 @@ after(async () => {
         [enrollments]
       );
     }
+    const additionalCourseIds = [capacityCourseId, endedCourseId].filter(Boolean);
+    if (additionalCourseIds.length) {
+      await pool.query(
+        "DELETE FROM enrollments WHERE course_id = ANY($1::bigint[])",
+        [additionalCourseIds],
+      );
+    }
     if (courseId) {
       await pool.query("DELETE FROM courses WHERE id = $1", [courseId]);
+    }
+    if (additionalCourseIds.length) {
+      await pool.query(
+        "DELETE FROM courses WHERE id = ANY($1::bigint[])",
+        [additionalCourseIds],
+      );
     }
     const userIds = [
       instructorId,
@@ -151,7 +166,7 @@ after(async () => {
   }
 });
 
-test("instructors can manage enrollment status only in courses they own", async (t) => {
+test("instructors can view assigned-course enrollments but cannot change them", async (t) => {
   await t.test("loads enrolled students for the owning instructor", async () => {
     const result = await request(`/enrollments/courses/${courseId}`, {
       token: instructorToken,
@@ -161,22 +176,69 @@ test("instructors can manage enrollment status only in courses they own", async 
     assert.equal(String(result.body.data[0].id), String(enrollmentId));
   });
 
-  await t.test("cancels and reactivates an enrollment with a consistent response", async () => {
+  await t.test("students request approval and administrators decide the request", async () => {
     const cancelled = await request(`/enrollments/${enrollmentId}/status`, {
-      token: instructorToken,
+      token: studentToken,
       method: "PATCH",
       body: { status: "cancelled" },
     });
     assert.equal(cancelled.status, 200);
     assert.equal(cancelled.body.data.status, "cancelled");
 
-    const activated = await request(`/enrollments/${enrollmentId}/status`, {
-      token: instructorToken,
+    const requestResult = await request(`/enrollments/courses/${courseId}`, {
+      token: studentToken,
+      method: "POST",
+    });
+    assert.equal(requestResult.status, 201);
+    assert.equal(requestResult.body.data.status, "pending");
+
+    const duplicateRequest = await request(`/enrollments/courses/${courseId}`, {
+      token: studentToken,
+      method: "POST",
+    });
+    assert.equal(duplicateRequest.status, 200);
+    assert.equal(duplicateRequest.body.data.status, "pending");
+
+    const instructorApproval = await request(
+      `/enrollments/${enrollmentId}/status`,
+      {
+        token: instructorToken,
+        method: "PATCH",
+        body: { status: "active" },
+      },
+    );
+    assert.equal(instructorApproval.status, 403);
+
+    const approved = await request(`/enrollments/${enrollmentId}/status`, {
+      token: adminToken,
       method: "PATCH",
       body: { status: "active" },
     });
-    assert.equal(activated.status, 200);
-    assert.equal(activated.body.data.status, "active");
+    assert.equal(approved.status, 200);
+    assert.equal(approved.body.data.status, "active");
+    assert.equal(String(approved.body.data.reviewed_by), String(adminId));
+
+    const studentApproval = await request(`/enrollments/${enrollmentId}/status`, {
+      token: studentToken,
+      method: "PATCH",
+      body: { status: "active" },
+    });
+    assert.equal(studentApproval.status, 403);
+
+    const studentCancelled = await request(`/enrollments/${enrollmentId}/status`, {
+      token: instructorToken,
+      method: "PATCH",
+      body: { status: "cancelled" },
+    });
+    assert.equal(studentCancelled.status, 403);
+
+    const cancellation = await request(`/enrollments/${enrollmentId}/status`, {
+      token: studentToken,
+      method: "PATCH",
+      body: { status: "cancelled" },
+    });
+    assert.equal(cancellation.status, 200);
+    assert.equal(cancellation.body.data.status, "cancelled");
   });
 
   await t.test("rejects a different instructor and non-manager status changes", async () => {
@@ -185,13 +247,6 @@ test("instructors can manage enrollment status only in courses they own", async 
       { token: otherInstructorToken }
     );
     assert.equal(otherInstructorList.status, 403);
-
-    const studentUpdate = await request(`/enrollments/${enrollmentId}/status`, {
-      token: studentToken,
-      method: "PATCH",
-      body: { status: "cancelled" },
-    });
-    assert.equal(studentUpdate.status, 200);
 
     const otherInstructorUpdate = await request(
       `/enrollments/${enrollmentId}/status`,
@@ -299,8 +354,8 @@ test("instructors can manage enrollment status only in courses they own", async 
       },
     );
     assert.equal(enrolled.status, 201);
-    assert.equal(enrolled.body.data.enrolled.length, 2);
-    assert.equal(enrolled.body.data.already_enrolled.length, 1);
+    assert.equal(enrolled.body.data.enrolled.length, 3);
+    assert.equal(enrolled.body.data.already_enrolled.length, 0);
     bulkEnrollmentIds = enrolled.body.data.enrolled.map((item) => item.id);
 
     const repeated = await request(
@@ -317,4 +372,44 @@ test("instructors can manage enrollment status only in courses they own", async 
     assert.equal(repeated.body.data.enrolled.length, 0);
     assert.equal(repeated.body.data.already_enrolled.length, 3);
   });
+});
+
+test("student requests respect course capacity and enrollment deadlines", async () => {
+  const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const limitedCourse = await pool.query(
+    `INSERT INTO courses
+       (instructor_id, title, slug, description, status, capacity)
+     VALUES ($1, 'Capacity Test Course', $2, 'Capacity integration test.', 'published', 1)
+     RETURNING id`,
+    [instructorId, `enrollment-capacity-${suffix}`],
+  );
+  capacityCourseId = limitedCourse.rows[0].id;
+  await pool.query(
+    `INSERT INTO enrollments (student_id, course_id, status)
+     VALUES ($1, $2, 'active')`,
+    [bulkStudentIds[0], capacityCourseId],
+  );
+
+  const fullRequest = await request(
+    `/enrollments/courses/${capacityCourseId}`,
+    { token: studentToken, method: "POST" },
+  );
+  assert.equal(fullRequest.status, 409);
+
+  const expiredCourse = await pool.query(
+    `INSERT INTO courses
+       (instructor_id, title, slug, description, status, enrollment_ends_at)
+     VALUES ($1, 'Expired Enrollment Test Course', $2, 'Deadline integration test.',
+             'published', NOW() - INTERVAL '1 minute')
+     RETURNING id`,
+    [instructorId, `enrollment-expired-${suffix}`],
+  );
+  endedCourseId = expiredCourse.rows[0].id;
+
+  const expiredRequest = await request(
+    `/enrollments/courses/${endedCourseId}`,
+    { token: studentToken, method: "POST" },
+  );
+  assert.equal(expiredRequest.status, 400);
+  assert.match(expiredRequest.body.message, /period.*ended/i);
 });

@@ -35,9 +35,12 @@ the Vercel frontend needs the Render API URL at build time.
    node scripts\apply-migration.js ..\database\migrations\20261025_quiz_manual_grading.sql
    node scripts\apply-migration.js ..\database\migrations\20261025_student_approval.sql
    node scripts\apply-migration.js ..\database\migrations\20261204_attendance_management.sql
+   node scripts\apply-migration.js ..\database\migrations\20261205_course_administration_and_enrollment_requests.sql
    node scripts\migrate-live-classes.js
    ```
 
+   For Neon, use the direct (non-pooled) connection while applying migrations;
+   use the pooled connection for application traffic.
    The project does not currently maintain a migration ledger or automatically
    apply every migration. Do not run `schema.sql` against an existing database,
    and take a Neon backup before applying schema changes to a database with

@@ -65,7 +65,8 @@ async function getOverview(req, res, next) {
         (SELECT COUNT(*)::int FROM enrollments) AS total_enrollments,
         (SELECT COUNT(*)::int FROM enrollments WHERE status IN ('active', 'completed')) AS eligible_enrollments,
         (SELECT COUNT(*)::int FROM enrollments WHERE status = 'completed') AS completed_enrollments,
-        (SELECT COUNT(DISTINCT student_id)::int FROM enrollments) AS unique_enrolled_students
+        (SELECT COUNT(DISTINCT student_id)::int FROM enrollments
+          WHERE status IN ('active', 'completed')) AS unique_enrolled_students
     `);
     const summary = result.rows[0];
     const eligibleEnrollmentCount = Number(summary.eligible_enrollments);
@@ -139,11 +140,15 @@ async function getAnalytics(req, res, next) {
         pool.query(
           `SELECT c.id, c.title, c.status,
                   u.full_name AS instructor_name,
-                  COUNT(e.id)::int AS enrollment_count,
+                  COUNT(e.id) FILTER (
+                    WHERE e.status IN ('active', 'completed')
+                  )::int AS enrollment_count,
                   COUNT(e.id) FILTER (WHERE e.status = 'completed')::int AS completed_enrollments
            FROM courses c
            JOIN users u ON u.id = c.instructor_id
-           LEFT JOIN enrollments e ON e.course_id = c.id
+           LEFT JOIN enrollments e
+             ON e.course_id = c.id
+            AND e.status IN ('active', 'completed')
            GROUP BY c.id, c.title, c.status, u.full_name
            ORDER BY COUNT(e.id) DESC, c.id DESC
            LIMIT 10`,
@@ -208,7 +213,9 @@ async function getPeople(req, res, next) {
                     u.approval_reviewed_by, reviewer.full_name AS approval_reviewed_by_name,
                     u.approval_reason, u.created_at, u.updated_at,
                     COUNT(DISTINCT c.id)::int AS course_count,
-                    COUNT(DISTINCT e.id)::int AS enrollment_count,
+                    COUNT(DISTINCT e.id) FILTER (
+                      WHERE e.status IN ('active', 'completed')
+                    )::int AS enrollment_count,
                     COUNT(DISTINCT e.id) FILTER (WHERE e.status = 'completed')::int AS completed_enrollments,
                     COALESCE(
                       JSON_AGG(DISTINCT JSONB_BUILD_OBJECT(
@@ -248,10 +255,21 @@ async function getPeople(req, res, next) {
                     u.approval_status, u.approval_reviewed_at,
                     u.approval_reviewed_by, reviewer.full_name AS approval_reviewed_by_name,
                     u.approval_reason, u.created_at, u.updated_at,
-                    COUNT(ep.id)::int AS enrollment_count,
+                    COUNT(ep.id) FILTER (
+                      WHERE ep.status IN ('active', 'completed')
+                    )::int AS enrollment_count,
                     COUNT(ep.id) FILTER (WHERE ep.status = 'completed')::int AS completed_enrollments,
-                    CASE WHEN SUM(ep.total_lessons) > 0
-                      THEN ROUND(100.0 * SUM(ep.completed_lessons) / SUM(ep.total_lessons), 1)
+                    CASE WHEN SUM(ep.total_lessons) FILTER (
+                      WHERE ep.status IN ('active', 'completed')
+                    ) > 0
+                      THEN ROUND(
+                        100.0 * SUM(ep.completed_lessons) FILTER (
+                          WHERE ep.status IN ('active', 'completed')
+                        ) / SUM(ep.total_lessons) FILTER (
+                          WHERE ep.status IN ('active', 'completed')
+                        ),
+                        1
+                      )
                       ELSE 0 END AS average_progress,
                     (SELECT COALESCE(
                        JSON_AGG(JSON_BUILD_OBJECT(
@@ -342,9 +360,13 @@ async function getCourses(req, res, next) {
       pool.query(`SELECT COUNT(*)::int AS total FROM courses c ${where}`, values),
       pool.query(
         `SELECT c.id, c.title, c.description, c.category, c.level, c.status,
-                c.price, c.published_at, c.created_at, c.updated_at,
+                c.price, c.course_code, c.duration_hours, c.capacity,
+                c.enrollment_starts_at, c.enrollment_ends_at,
+                c.published_at, c.created_at, c.updated_at,
                 c.instructor_id, u.full_name AS instructor_name,
-                COUNT(e.id)::int AS enrollment_count
+                COUNT(e.id) FILTER (
+                  WHERE e.status IN ('active', 'completed')
+                )::int AS enrollment_count
          FROM courses c
          JOIN users u ON u.id = c.instructor_id
          LEFT JOIN enrollments e ON e.course_id = c.id

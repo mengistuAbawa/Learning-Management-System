@@ -12,7 +12,10 @@ import {
   GraduationCap,
   RefreshCw,
 } from "lucide-react";
-import { getMyEnrollments } from "../services/enrollmentService";
+import {
+  getMyEnrollments,
+  updateEnrollmentStatus,
+} from "../services/enrollmentService";
 import { getMyQuizAttempts } from "../services/quizService";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
@@ -37,9 +40,11 @@ function ProgressBar({ value = 0 }) {
   );
 }
 
-function CourseCard({ enrollment }) {
+function CourseCard({ enrollment, onCancelRequest, cancelling }) {
   const percentage = Number(enrollment.completion_percentage) || 0;
-  const completed = enrollment.enrollment_status === "completed";
+  const status = enrollment.enrollment_status;
+  const completed = status === "completed";
+  const hasAccess = ["active", "completed"].includes(status);
 
   return (
     <article className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-lg transition hover:-translate-y-1 hover:border-indigo-400/40">
@@ -68,8 +73,12 @@ function CourseCard({ enrollment }) {
               Completed
             </span>
           ) : (
-            <span className="text-xs font-medium text-slate-400">
-              {enrollment.enrollment_status}
+            <span className={`text-xs font-medium ${status === "pending" ? "text-amber-300" : status === "rejected" ? "text-rose-300" : "text-slate-400"}`}>
+              {status === "pending"
+                ? "Awaiting administrator approval"
+                : status === "rejected"
+                  ? "Request declined"
+                  : status}
             </span>
           )}
         </div>
@@ -89,27 +98,29 @@ function CourseCard({ enrollment }) {
           </p>
         )}
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-slate-300">Your progress</span>
-            <span className="font-bold text-cyan-300">{percentage}%</span>
-          </div>
+        {hasAccess ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-slate-300">Your progress</span>
+              <span className="font-bold text-cyan-300">{percentage}%</span>
+            </div>
 
-          <ProgressBar value={percentage} />
+            <ProgressBar value={percentage} />
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-            <span>
-              {enrollment.completed_lessons} of {enrollment.total_lessons} lessons
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Clock3 className="h-3.5 w-3.5" />
-              Enrolled{" "}
-              {enrollment.enrolled_at
-                ? new Date(enrollment.enrolled_at).toLocaleDateString()
-                : "recently"}
-            </span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+              <span>
+                {enrollment.completed_lessons} of {enrollment.total_lessons} lessons
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Clock3 className="h-3.5 w-3.5" />
+                Enrolled{" "}
+                {enrollment.enrolled_at
+                  ? new Date(enrollment.enrolled_at).toLocaleDateString()
+                  : "recently"}
+              </span>
+            </div>
           </div>
-        </div>
+        ) : null}
 
         {completed && (
           <p className="text-sm text-emerald-300">
@@ -117,13 +128,36 @@ function CourseCard({ enrollment }) {
           </p>
         )}
 
-        <Link
-          to={`/courses/${enrollment.course_id}/learn`}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-300"
-        >
-          <BookOpen className="h-4 w-4" />
-          {completed ? "Review course" : percentage > 0 ? "Continue learning" : "Start learning"}
-        </Link>
+        {hasAccess ? (
+          <Link
+            to={`/courses/${enrollment.course_id}/learn`}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+          >
+            <BookOpen className="h-4 w-4" />
+            {completed ? "Review course" : percentage > 0 ? "Continue learning" : "Start learning"}
+          </Link>
+        ) : status === "pending" ? (
+          <div className="space-y-2">
+            <p className="rounded-xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-center text-sm text-amber-200">
+              You can start learning after an administrator approves your request.
+            </p>
+            <button
+              type="button"
+              onClick={() => onCancelRequest(enrollment)}
+              disabled={cancelling}
+              className="w-full rounded-xl border border-white/10 px-4 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/5 disabled:opacity-50"
+            >
+              {cancelling ? "Cancelling…" : "Cancel request"}
+            </button>
+          </div>
+        ) : (
+          <Link
+            to={`/courses/${enrollment.course_id}/detail`}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-slate-200 hover:bg-white/5"
+          >
+            View course
+          </Link>
+        )}
       </div>
     </article>
   );
@@ -142,6 +176,7 @@ export default function MyLearning() {
   const [materialsLoading, setMaterialsLoading] = useState(true);
   const [materialsError, setMaterialsError] = useState("");
   const [downloadingMaterialId, setDownloadingMaterialId] = useState(null);
+  const [cancellingEnrollmentId, setCancellingEnrollmentId] = useState(null);
 
   useEffect(() => {
     if (hash === "#course-materials" && user?.role === "student") {
@@ -168,6 +203,28 @@ export default function MyLearning() {
       setLoading(false);
     }
   }, []);
+
+  async function cancelEnrollmentRequest(enrollment) {
+    setCancellingEnrollmentId(String(enrollment.enrollment_id));
+    setError("");
+    try {
+      await updateEnrollmentStatus(enrollment.enrollment_id, "cancelled");
+      setEnrollments((current) =>
+        current.map((item) =>
+          item.enrollment_id === enrollment.enrollment_id
+            ? { ...item, enrollment_status: "cancelled" }
+            : item,
+        ),
+      );
+    } catch (cancelError) {
+      setError(
+        cancelError.response?.data?.message ||
+          "Could not cancel this enrollment request.",
+      );
+    } finally {
+      setCancellingEnrollmentId(null);
+    }
+  }
 
   useEffect(() => {
     // The loader owns request state and is also used by the retry action.
@@ -258,13 +315,19 @@ export default function MyLearning() {
   const completedCount = enrollments.filter(
     (item) => item.enrollment_status === "completed"
   ).length;
+  const eligibleEnrollments = enrollments.filter((item) =>
+    ["active", "completed"].includes(item.enrollment_status),
+  );
+  const pendingCount = enrollments.filter(
+    (item) => item.enrollment_status === "pending",
+  ).length;
 
-  const averageProgress = enrollments.length
+  const averageProgress = eligibleEnrollments.length
     ? Math.round(
-        enrollments.reduce(
+        eligibleEnrollments.reduce(
           (sum, item) => sum + (Number(item.completion_percentage) || 0),
           0
-        ) / enrollments.length
+        ) / eligibleEnrollments.length
       )
     : 0;
 
@@ -296,10 +359,16 @@ export default function MyLearning() {
           </button>
         </header>
 
-        <section className="mb-8 grid gap-4 sm:grid-cols-3">
+        <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
             <p className="text-sm text-slate-400">Enrolled courses</p>
-            <p className="mt-2 text-3xl font-extrabold">{enrollments.length}</p>
+            <p className="mt-2 text-3xl font-extrabold">{eligibleEnrollments.length}</p>
+          </div>
+          <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
+            <p className="text-sm text-slate-400">Pending requests</p>
+            <p className="mt-2 text-3xl font-extrabold text-amber-300">
+              {pendingCount}
+            </p>
           </div>
           <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
             <p className="text-sm text-slate-400">Completed courses</p>
@@ -352,6 +421,10 @@ export default function MyLearning() {
               <CourseCard
                 key={enrollment.enrollment_id}
                 enrollment={enrollment}
+                onCancelRequest={cancelEnrollmentRequest}
+                cancelling={
+                  cancellingEnrollmentId === String(enrollment.enrollment_id)
+                }
               />
             ))}
           </div>
