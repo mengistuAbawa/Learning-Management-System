@@ -14,6 +14,7 @@ let studentId;
 let pendingStudentId;
 let adminId;
 let courseId;
+let secondCourseId;
 let capacityCourseId;
 let endedCourseId;
 let enrollmentId;
@@ -97,6 +98,14 @@ before(async () => {
   );
   courseId = course.rows[0].id;
 
+  const secondCourse = await pool.query(
+    `INSERT INTO courses (instructor_id, title, slug, description, status)
+     VALUES ($1, 'Second Enrollment Management Test Course', $2, 'Integration test course.', 'published')
+     RETURNING id`,
+    [instructorId, `enrollment-management-second-${suffix}`],
+  );
+  secondCourseId = secondCourse.rows[0].id;
+
   const enrollment = await pool.query(
     `INSERT INTO enrollments (student_id, course_id, status)
      VALUES ($1, $2, 'active')
@@ -132,7 +141,11 @@ after(async () => {
         [enrollments]
       );
     }
-    const additionalCourseIds = [capacityCourseId, endedCourseId].filter(Boolean);
+    const additionalCourseIds = [
+      secondCourseId,
+      capacityCourseId,
+      endedCourseId,
+    ].filter(Boolean);
     if (additionalCourseIds.length) {
       await pool.query(
         "DELETE FROM enrollments WHERE course_id = ANY($1::bigint[])",
@@ -371,6 +384,48 @@ test("instructors can view assigned-course enrollments but cannot change them", 
     assert.equal(repeated.status, 200);
     assert.equal(repeated.body.data.enrolled.length, 0);
     assert.equal(repeated.body.data.already_enrolled.length, 3);
+  });
+
+  await t.test("administrators can enroll one student in multiple courses", async () => {
+    const missingCourse = await request("/enrollments/students/bulk", {
+      token: adminToken,
+      method: "POST",
+      body: {
+        course_ids: [courseId, "9223372036854775807"],
+        student_emails: [studentEmail],
+      },
+    });
+    assert.equal(missingCourse.status, 404);
+
+    const enrolled = await request("/enrollments/students/bulk", {
+      token: adminToken,
+      method: "POST",
+      body: {
+        course_ids: [courseId, secondCourseId],
+        student_emails: [studentEmail],
+      },
+    });
+    assert.equal(enrolled.status, 201);
+    assert.equal(enrolled.body.data.enrolled.length, 1);
+    assert.equal(enrolled.body.data.already_enrolled.length, 1);
+    bulkEnrollmentIds.push(enrolled.body.data.enrolled[0].id);
+    assert.equal(
+      String(enrolled.body.data.enrolled[0].course_id),
+      String(secondCourseId),
+    );
+    assert.equal(
+      String(enrolled.body.data.already_enrolled[0].course_id),
+      String(courseId),
+    );
+
+    const studentCourses = await pool.query(
+      `SELECT course_id FROM enrollments
+       WHERE student_id = $1 AND course_id = ANY($2::bigint[])
+         AND status = 'active'
+       ORDER BY course_id`,
+      [studentId, [courseId, secondCourseId]],
+    );
+    assert.equal(studentCourses.rowCount, 2);
   });
 });
 

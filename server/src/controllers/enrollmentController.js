@@ -320,11 +320,23 @@ async function enrollStudentAsAdmin(req, res, next) {
 }
 
 async function enrollStudentsAsAdmin(req, res, next) {
-  const { courseId } = req.params;
+  const rawCourseIds = req.params.courseId
+    ? [req.params.courseId]
+    : req.body?.course_ids;
   const rawEmails = req.body?.student_emails;
 
-  if (!validId(courseId)) {
-    return errorResponse(res, 400, "Invalid course ID.");
+  if (
+    !Array.isArray(rawCourseIds) ||
+    rawCourseIds.length === 0 ||
+    rawCourseIds.length > 100 ||
+    rawCourseIds.some((courseId) => !validId(courseId))
+  ) {
+    return errorResponse(res, 400, "Select between 1 and 100 valid courses.");
+  }
+
+  const courseIds = rawCourseIds.map(String);
+  if (new Set(courseIds).size !== courseIds.length) {
+    return errorResponse(res, 400, "Select each course only once.");
   }
 
   if (req.user?.role !== "admin") {
@@ -333,6 +345,10 @@ async function enrollStudentsAsAdmin(req, res, next) {
 
   if (!Array.isArray(rawEmails) || rawEmails.length === 0 || rawEmails.length > 100) {
     return errorResponse(res, 400, "Select between 1 and 100 students.");
+  }
+
+  if (courseIds.length * rawEmails.length > 100) {
+    return errorResponse(res, 400, "Select no more than 100 student-course pairs.");
   }
 
   const emails = rawEmails.map((email) =>
@@ -357,22 +373,30 @@ async function enrollStudentsAsAdmin(req, res, next) {
   try {
     await client.query("BEGIN");
 
-    const course = await lockCourse(client, courseId);
-
-    if (!course) {
+    const courseResult = await client.query(
+      `SELECT id, title, status, capacity, enrollment_starts_at,
+              enrollment_ends_at, NOW() AS current_time
+       FROM courses
+       WHERE id = ANY($1::bigint[])
+       ORDER BY id
+       FOR UPDATE`,
+      [courseIds],
+    );
+    const courses = courseResult.rows;
+    if (courses.length !== courseIds.length) {
       await client.query("ROLLBACK");
-      return errorResponse(res, 404, "Course not found.");
+      return errorResponse(res, 404, "One or more courses could not be found.");
     }
 
-    if (course.status !== "published") {
+    if (courses.some((course) => course.status !== "published")) {
       await client.query("ROLLBACK");
       return errorResponse(res, 400, "Students can enroll only in published courses.");
     }
 
-    const closedMessage = enrollmentWindowError(course);
-    if (closedMessage) {
+    const closedCourse = courses.find((course) => enrollmentWindowError(course));
+    if (closedCourse) {
       await client.query("ROLLBACK");
-      return errorResponse(res, 400, closedMessage);
+      return errorResponse(res, 400, enrollmentWindowError(closedCourse));
     }
 
     const studentResult = await client.query(
@@ -406,82 +430,90 @@ async function enrollStudentsAsAdmin(req, res, next) {
 
     const studentIds = students.map((student) => student.id);
     const existingResult = await client.query(
-      `SELECT student_id, status
+      `SELECT student_id, course_id, status
        FROM enrollments
-       WHERE course_id = $1 AND student_id = ANY($2::bigint[])
+       WHERE course_id = ANY($1::bigint[])
+         AND student_id = ANY($2::bigint[])
        FOR UPDATE`,
-      [courseId, studentIds],
+      [courseIds, studentIds],
     );
-    const existingByStudent = new Map(
+    const existingByPair = new Map(
       existingResult.rows.map((enrollment) => [
-        String(enrollment.student_id),
+        `${enrollment.student_id}:${enrollment.course_id}`,
         enrollment.status,
       ]),
     );
-    const toEnroll = students.filter((student) => {
-      const currentStatus = existingByStudent.get(String(student.id));
-      return !["active", "completed"].includes(currentStatus);
-    });
-    const occupiedSeats = await countOccupiedSeats(client, courseId);
-    if (
-      course.capacity !== null &&
-      occupiedSeats + toEnroll.length > course.capacity
-    ) {
-      await client.query("ROLLBACK");
-      return errorResponse(
-        res,
-        409,
-        "There is not enough remaining capacity for all selected students.",
-      );
+    for (const course of courses) {
+      const newEnrollments = students.filter((student) => {
+        const currentStatus = existingByPair.get(`${student.id}:${course.id}`);
+        return !["active", "completed"].includes(currentStatus);
+      }).length;
+      const occupiedSeats = await countOccupiedSeats(client, course.id);
+      if (
+        course.capacity !== null &&
+        occupiedSeats + newEnrollments > course.capacity
+      ) {
+        await client.query("ROLLBACK");
+        return errorResponse(
+          res,
+          409,
+          `There is not enough remaining capacity in "${course.title}" for all selected students.`,
+        );
+      }
     }
 
     const enrolled = [];
     const alreadyEnrolled = [];
 
-    for (const student of students) {
-      const currentStatus = existingByStudent.get(String(student.id));
-      const studentSummary = {
-        student_id: student.id,
-        student_name: student.full_name,
-        student_email: student.email,
-      };
+    for (const course of courses) {
+      for (const student of students) {
+        const currentStatus = existingByPair.get(`${student.id}:${course.id}`);
+        const enrollmentSummary = {
+          student_id: student.id,
+          student_name: student.full_name,
+          student_email: student.email,
+          course_id: course.id,
+          course_title: course.title,
+        };
 
-      if (["active", "completed"].includes(currentStatus)) {
-        alreadyEnrolled.push(studentSummary);
-        continue;
+        if (["active", "completed"].includes(currentStatus)) {
+          alreadyEnrolled.push(enrollmentSummary);
+          continue;
+        }
+
+        const enrollmentResult = await client.query(
+          `INSERT INTO enrollments
+             (student_id, course_id, status, reviewed_at, reviewed_by)
+           VALUES ($1, $2, 'active', NOW(), $3)
+           ON CONFLICT (student_id, course_id)
+           DO UPDATE SET status = 'active', reviewed_at = NOW(),
+                         reviewed_by = $3, updated_at = NOW()
+           WHERE enrollments.status IN ('pending', 'cancelled', 'rejected')
+           RETURNING id, student_id, course_id, status, created_at, updated_at`,
+          [student.id, course.id, req.user.id],
+        );
+
+        if (enrollmentResult.rowCount === 0) {
+          alreadyEnrolled.push(enrollmentSummary);
+          continue;
+        }
+
+        enrolled.push({
+          ...enrollmentResult.rows[0],
+          student_name: student.full_name,
+          student_email: student.email,
+          course_title: course.title,
+        });
+
+        await notifyStudent(
+          client,
+          student.id,
+          "enrollment_approved",
+          "Course enrollment approved",
+          `An administrator enrolled you in "${course.title}".`,
+          `/courses/${course.id}/learn`,
+        );
       }
-
-      const enrollmentResult = await client.query(
-        `INSERT INTO enrollments
-           (student_id, course_id, status, reviewed_at, reviewed_by)
-         VALUES ($1, $2, 'active', NOW(), $3)
-         ON CONFLICT (student_id, course_id)
-         DO UPDATE SET status = 'active', reviewed_at = NOW(),
-                       reviewed_by = $3, updated_at = NOW()
-         WHERE enrollments.status IN ('pending', 'cancelled', 'rejected')
-         RETURNING id, student_id, course_id, status, created_at, updated_at`,
-        [student.id, courseId, req.user.id],
-      );
-
-      if (enrollmentResult.rowCount === 0) {
-        alreadyEnrolled.push(studentSummary);
-        continue;
-      }
-
-      enrolled.push({
-        ...enrollmentResult.rows[0],
-        student_name: student.full_name,
-        student_email: student.email,
-      });
-
-      await notifyStudent(
-        client,
-        student.id,
-        "enrollment_approved",
-        "Course enrollment approved",
-        `An administrator enrolled you in "${course.title}".`,
-        `/courses/${courseId}/learn`,
-      );
     }
 
     await client.query("COMMIT");
@@ -489,7 +521,7 @@ async function enrollStudentsAsAdmin(req, res, next) {
     const status = enrolled.length > 0 ? 201 : 200;
     return res.status(status).json({
       success: true,
-      message: `${enrolled.length} student${enrolled.length === 1 ? "" : "s"} enrolled; ${alreadyEnrolled.length} already enrolled.`,
+      message: `${enrolled.length} enrollment${enrolled.length === 1 ? "" : "s"} created; ${alreadyEnrolled.length} already enrolled.`,
       data: {
         enrolled,
         already_enrolled: alreadyEnrolled,

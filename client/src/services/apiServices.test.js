@@ -4,7 +4,10 @@ import {
   getAdminAnalyticsOverview,
   getAnalyticsOverview,
 } from "./analyticsService";
-import { enrollStudentsInCourse } from "./enrollmentService";
+import {
+  enrollStudentsInCourse,
+  enrollStudentsInCourses,
+} from "./enrollmentService";
 import {
   deleteNotification,
   getNotifications,
@@ -73,6 +76,24 @@ describe("client API service contracts", () => {
       "/enrollments/courses/12/students/bulk",
       { student_emails: studentEmails }
     );
+  });
+
+  it("submits selected students for multiple courses", async () => {
+    const result = {
+      success: true,
+      data: { enrolled: [], already_enrolled: [] },
+    };
+    const courseIds = ["12", "13"];
+    const studentEmails = ["one@example.com"];
+    api.post.mockResolvedValue({ data: result });
+
+    await expect(
+      enrollStudentsInCourses(courseIds, studentEmails)
+    ).resolves.toEqual(result);
+    expect(api.post).toHaveBeenCalledWith("/enrollments/students/bulk", {
+      course_ids: courseIds,
+      student_emails: studentEmails,
+    });
   });
 
   it("uses the notification endpoints and emits refresh events after mutations", async () => {
