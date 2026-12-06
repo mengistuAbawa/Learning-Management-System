@@ -484,7 +484,6 @@ function PeopleAcademicPanel(props) {
   const isPeople = ["students", "instructors", "approvals", "accounts"].includes(section);
   const isCourses = section === "courses";
   const isEnrollments = section === "enrollments";
-  const tableRows = isEnrollments ? groupEnrollmentRows(rows) : rows;
   return (
     <>
       {section === "accounts" ? (
@@ -618,13 +617,15 @@ function PeopleAcademicPanel(props) {
       {(isPeople || isEnrollments) && rows.length > 0 ? (
         <div className="mb-3 flex justify-end"><button type="button" onClick={onExport} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"><ArrowDownToLine className="h-4 w-4" />Export current page CSV</button></div>
       ) : null}
-      {loading ? <LoadingBlock /> : rows.length === 0 ? <EmptyPanel label="No matching records found." /> : (
+      {loading ? <LoadingBlock /> : rows.length === 0 ? <EmptyPanel label="No matching records found." /> : isEnrollments ? (
+        <EnrollmentStudentCards rows={rows} busy={busy} onEnrollmentStatus={onEnrollmentStatus} />
+      ) : (
         <TableFrame>
           <thead><tr className="border-b border-slate-100 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             {(isPeople ? ["Account", "Role", "Account status", "Approval", "Courses / activity", "Joined", "Actions"] : isCourses ? ["Course", "Instructor", "Category", "Status", "Enrollments", "Created", "Actions"] : ["Student", "Course", "Instructor", "Status", "Progress", "Requested / enrolled", "Completed", "Actions"]).map((heading) => <th key={heading} className="px-4 py-3 font-semibold">{heading}</th>)}
           </tr></thead>
           <tbody className="divide-y divide-slate-100">
-            {tableRows.map((row) => {
+            {rows.map((row) => {
               const key = String(row.id);
               const expanded = expandedId === key;
               return (
@@ -664,7 +665,7 @@ function PeopleAcademicPanel(props) {
                     <td className="px-4 py-4 text-slate-600">{row.instructor_name}</td><td className="px-4 py-4 text-slate-600">{row.category || "Uncategorized"}</td><td className="px-4 py-4"><StatusPill value={row.status} /></td><td className="px-4 py-4 text-slate-600">{formatNumber(row.enrollment_count)}</td><td className="px-4 py-4 text-slate-600">{dateText(row.created_at)}</td>
                     <td className="px-4 py-4"><div className="flex flex-wrap gap-2">{row.status !== "archived" ? <button disabled={Boolean(busy)} onClick={() => onPublish(row, row.status === "published" ? "draft" : "published")} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-50">{row.status === "published" ? "Unpublish" : "Publish"}</button> : <button disabled={Boolean(busy)} onClick={() => onPublish(row, "draft")} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium">Restore</button>}{row.status !== "archived" ? <button disabled={Boolean(busy)} onClick={() => { if (window.confirm(`Archive “${row.title}”? Existing enrollments and content will be preserved.`)) onPublish(row, "archived"); }} className="rounded-lg border border-amber-200 px-3 py-1.5 text-xs text-amber-800 disabled:opacity-50">Archive</button> : null}</div></td>
                   </> : <>
-                    {row.showStudentCell ? <td rowSpan={row.studentRowSpan} className="px-4 py-4 align-middle"><p className="font-medium text-slate-900">{row.student_name}</p><p className="text-xs text-slate-500">{row.student_email}</p></td> : null}
+                    <td className="px-4 py-4"><p className="font-medium text-slate-900">{row.student_name}</p><p className="text-xs text-slate-500">{row.student_email}</p></td>
                     <td className="px-4 py-4"><Link to={`/courses/${row.course_id}/detail`} className="font-medium text-indigo-700 hover:underline">{row.course_title}</Link></td><td className="px-4 py-4 text-slate-600">{row.instructor_name}</td><td className="px-4 py-4"><StatusPill value={row.status} /></td><td className="px-4 py-4 text-slate-600">{Number(row.progress_percentage || 0).toFixed(1)}%</td>                    <td className="px-4 py-4 text-slate-600">{dateText(row.requested_at || row.enrolled_at)}</td><td className="px-4 py-4 text-slate-600">{dateText(row.completed_at)}</td>
                     <td className="px-4 py-4">
                       {row.status === "pending" ? <div className="flex flex-wrap gap-2">
@@ -686,7 +687,7 @@ function PeopleAcademicPanel(props) {
   );
 }
 
-function groupEnrollmentRows(rows) {
+function EnrollmentStudentCards({ rows, busy, onEnrollmentStatus }) {
   const enrollmentsByStudent = new Map();
   for (const row of rows) {
     const key = String(row.student_id);
@@ -695,12 +696,146 @@ function groupEnrollmentRows(rows) {
     enrollmentsByStudent.set(key, enrollments);
   }
 
-  return Array.from(enrollmentsByStudent.values()).flatMap((enrollments) =>
-    enrollments.map((row, index) => ({
-      ...row,
-      showStudentCell: index === 0,
-      studentRowSpan: enrollments.length,
-    })),
+  return (
+    <div className="space-y-4">
+      {Array.from(enrollmentsByStudent.values()).map((enrollments) => {
+        const student = enrollments[0];
+        const initials = student.student_name
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part[0].toUpperCase())
+          .join("");
+
+        return (
+          <section
+            key={student.student_id}
+            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+          >
+            <header className="flex items-center justify-between gap-4 border-b border-slate-100 bg-slate-50 px-4 py-4 sm:px-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-800">
+                  {initials}
+                </span>
+                <div className="min-w-0">
+                  <h2 className="truncate font-semibold text-slate-900">
+                    {student.student_name}
+                  </h2>
+                  <p className="truncate text-sm text-slate-500">
+                    {student.student_email}
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm">
+                {enrollments.length} course{enrollments.length === 1 ? "" : "s"}
+              </span>
+            </header>
+
+            <div className="divide-y divide-slate-100">
+              {enrollments.map((enrollment) => {
+                const progress = Math.max(
+                  0,
+                  Math.min(100, Number(enrollment.progress_percentage) || 0),
+                );
+
+                return (
+                  <article
+                    key={enrollment.id}
+                    className="grid gap-4 px-4 py-4 transition-colors hover:bg-slate-50 sm:px-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(10rem,1fr)_minmax(9rem,0.8fr)_auto] lg:items-center"
+                  >
+                    <div className="min-w-0">
+                      <Link
+                        to={`/courses/${enrollment.course_id}/detail`}
+                        className="font-semibold text-slate-900 hover:underline"
+                      >
+                        {enrollment.course_title}
+                      </Link>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Instructor · {enrollment.instructor_name}
+                      </p>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                          Status
+                        </span>
+                        <StatusPill value={enrollment.status} />
+                      </div>
+                      <div
+                        className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"
+                        aria-label={`${progress.toFixed(1)}% complete`}
+                      >
+                        <div
+                          className="h-full rounded-full bg-indigo-500 transition-[width]"
+                          style={{ width: `${progress}%` }}
+                        />
+                      </div>
+                      <p className="mt-1 text-right text-xs text-slate-500">
+                        {progress.toFixed(1)}% complete
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+                      <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                          Enrolled
+                        </p>
+                        <p className="mt-1 text-sm text-slate-700">
+                          {dateText(enrollment.requested_at || enrollment.enrolled_at)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                          Completed
+                        </p>
+                        <p className="mt-1 text-sm text-slate-700">
+                          {dateText(enrollment.completed_at)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 lg:justify-end">
+                      {enrollment.status === "pending" ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={Boolean(busy)}
+                            onClick={() => onEnrollmentStatus(enrollment, "active")}
+                            className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(busy)}
+                            onClick={() => onEnrollmentStatus(enrollment, "rejected")}
+                            className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      ) : enrollment.status === "active" ? (
+                        <button
+                          type="button"
+                          disabled={Boolean(busy)}
+                          onClick={() => onEnrollmentStatus(enrollment, "cancelled")}
+                          className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          Cancel enrollment
+                        </button>
+                      ) : (
+                        <span className="text-sm text-slate-500">No action needed</span>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
