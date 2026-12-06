@@ -628,7 +628,7 @@ function PeopleAcademicPanel(props) {
               const key = String(row.id);
               const expanded = expandedId === key;
               return (
-                <tr key={key} className="align-top hover:bg-slate-50/70">
+                <tr key={key} className="align-top hover:bg-slate-50">
                   {isPeople ? <>
                     <td className="px-4 py-4"><button type="button" onClick={() => setExpandedId(expanded ? "" : key)} className="text-left font-semibold text-slate-900 hover:text-indigo-700">{row.full_name}</button><p className="mt-1 text-xs text-slate-500">{row.email}</p>{expanded ? <div className="mt-2 max-w-sm text-xs text-slate-500"><p>{row.bio || "No profile biography provided."}</p>{row.approval_reviewed_at ? <p className="mt-1">Reviewed {dateText(row.approval_reviewed_at)}{row.approval_reviewed_by_name ? ` by ${row.approval_reviewed_by_name}` : ""}{row.approval_reason ? ` · ${row.approval_reason}` : ""}</p> : null}<p className="mt-2 font-medium text-slate-700">{row.role === "instructor" ? "Courses taught" : "Enrolled courses"}</p><ul className="mt-1 space-y-1">{(row.managed_courses || row.enrolled_courses || []).slice(0, 5).map((course) => <li key={course.id}>{course.title} · {course.status}</li>)}</ul></div> : null}</td>
                     <td className="px-4 py-4 capitalize text-slate-600">{row.role}</td>
