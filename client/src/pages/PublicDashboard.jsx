@@ -11,12 +11,15 @@ import {
   ClipboardCheck,
   GraduationCap,
   LockKeyhole,
+  Menu,
   Play,
   ShieldCheck,
   Sparkles,
   Users,
   Video,
+  X,
 } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { LanguageSwitcher, useLanguage } from "../context/LanguageContext";
 
@@ -125,6 +128,7 @@ function Brand() {
 
 export default function PublicDashboard() {
   const { t } = useLanguage();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <main className="min-h-screen overflow-hidden bg-slate-950 text-white">
@@ -134,14 +138,14 @@ export default function PublicDashboard() {
       </div>
 
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-slate-950/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-5 px-5 sm:px-8">
+        <div className="mx-auto flex min-h-[72px] max-w-7xl flex-wrap items-center justify-between gap-x-5 gap-y-3 px-4 py-3 sm:px-8 lg:h-[72px] lg:flex-nowrap lg:py-0">
           <Brand />
-          <nav aria-label="Main navigation" className="hidden items-center gap-7 md:flex">
+          <nav aria-label="Main navigation" className="hidden items-center gap-7 lg:flex">
             <a href="#overview" className="text-sm text-slate-300 transition hover:text-white">{t("Overview")}</a>
             <a href="#features" className="text-sm text-slate-300 transition hover:text-white">{t("Platform")}</a>
             <a href="#getting-started" className="text-sm text-slate-300 transition hover:text-white">{t("How to use")}</a>
           </nav>
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="hidden items-center gap-2 sm:gap-3 lg:flex">
             <LanguageSwitcher />
             <Link
               to="/login"
@@ -157,6 +161,49 @@ export default function PublicDashboard() {
               <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
+          <button
+            type="button"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 text-slate-200 transition hover:bg-white/5 lg:hidden"
+            aria-label={t(menuOpen ? "Close menu" : "Open menu")}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
+          </button>
+          {menuOpen && (
+            <div id="mobile-menu" className="basis-full pb-1 lg:hidden">
+              <nav aria-label="Mobile navigation" className="grid gap-1">
+                <a href="#overview" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">{t("Overview")}</a>
+                <a href="#features" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">{t("Platform")}</a>
+                <a href="#getting-started" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">{t("How to use")}</a>
+              </nav>
+              <div className="mt-2 grid grid-cols-2 items-center gap-2 border-t border-white/[0.08] pt-3">
+                <div className="col-span-2">
+                  <LanguageSwitcher />
+                </div>
+                <Link
+                  to="/login"
+                  onClick={() => setMenuOpen(false)}
+                  className="rounded-xl border border-white/10 px-3 py-2.5 text-center text-sm font-semibold text-slate-200 transition hover:bg-white/5 hover:text-white"
+                >
+                  {t("Sign in")}
+                </Link>
+                <Link
+                  to="/register"
+                  onClick={() => setMenuOpen(false)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-500 px-3 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/40 transition hover:bg-indigo-400"
+                >
+                  {t("Get started")}
+                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
       </header>
 

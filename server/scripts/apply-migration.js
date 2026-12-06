@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Script to apply database migrations
- * Usage: node scripts/apply-migration.js <migration-file>
+ * Usage: node scripts/apply-migration.js [migration-file]
+ * Defaults to the course administration and enrollment migration.
  */
 
 const fs = require("fs");
@@ -50,6 +51,9 @@ async function applyMigration(migrationPath) {
 // Get migration file from command line argument
 const migrationFile =
   process.argv[2] ||
-  path.join(__dirname, "../database/migrations/20261024_analytics_schema_corrections.sql");
+  path.join(
+    __dirname,
+    "../../database/migrations/20261205_course_administration_and_enrollment_requests.sql"
+  );
 
 applyMigration(migrationFile);
