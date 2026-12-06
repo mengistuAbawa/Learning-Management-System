@@ -15,6 +15,8 @@ let pendingInstructorId;
 let studentId;
 let courseId;
 let enrollmentId;
+let secondCourseId;
+let secondEnrollmentId;
 let categoryName;
 let announcementId;
 
@@ -86,8 +88,14 @@ before(async () => {
 after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
   try {
-    if (enrollmentId) await pool.query("DELETE FROM enrollments WHERE id = $1", [enrollmentId]);
-    if (courseId) await pool.query("DELETE FROM courses WHERE id = $1", [courseId]);
+    const enrollmentIds = [enrollmentId, secondEnrollmentId].filter(Boolean);
+    if (enrollmentIds.length) {
+      await pool.query("DELETE FROM enrollments WHERE id = ANY($1::bigint[])", [enrollmentIds]);
+    }
+    const courseIds = [courseId, secondCourseId].filter(Boolean);
+    if (courseIds.length) {
+      await pool.query("DELETE FROM courses WHERE id = ANY($1::bigint[])", [courseIds]);
+    }
     if (announcementId) {
       await pool.query("DELETE FROM announcements WHERE id = $1", [announcementId]);
     }
@@ -131,13 +139,14 @@ test("admin dashboard endpoints authorize, paginate, and use real PostgreSQL dat
   });
 
   await t.test("course and enrollment lists use server search and real counts", async () => {
+    const courseTitle = `Dashboard course ${Date.now()}`;
     const courseResult = await pool.query(
       `INSERT INTO courses (instructor_id, title, slug, description, status)
        VALUES ($1, $2, $3, $4, 'published')
        RETURNING id`,
       [
         pendingInstructorId,
-        `Dashboard course ${Date.now()}`,
+        courseTitle,
         `dashboard-course-${Date.now()}-${Math.random()}`,
         "An integration test course description.",
       ],
@@ -151,6 +160,26 @@ test("admin dashboard endpoints authorize, paginate, and use real PostgreSQL dat
     );
     enrollmentId = enrollmentResult.rows[0].id;
 
+    const secondCourseResult = await pool.query(
+      `INSERT INTO courses (instructor_id, title, slug, description, status)
+       VALUES ($1, $2, $3, $4, 'published')
+       RETURNING id`,
+      [
+        pendingInstructorId,
+        `${courseTitle} second course`,
+        `dashboard-second-course-${Date.now()}-${Math.random()}`,
+        "A second course for the same student.",
+      ],
+    );
+    secondCourseId = secondCourseResult.rows[0].id;
+    const secondEnrollmentResult = await pool.query(
+      `INSERT INTO enrollments (student_id, course_id, status)
+       VALUES ($1, $2, 'active')
+       RETURNING id`,
+      [studentId, secondCourseId],
+    );
+    secondEnrollmentId = secondEnrollmentResult.rows[0].id;
+
     const denied = await request("/admin/dashboard/courses", { role: "student" });
     assert.equal(denied.status, 403);
     const courses = await request(`/admin/dashboard/courses?search=${encodeURIComponent("Dashboard course")}&status=published`);
@@ -159,12 +188,21 @@ test("admin dashboard endpoints authorize, paginate, and use real PostgreSQL dat
     assert.ok(listed);
     assert.equal(listed.enrollment_count, 1);
 
-    const enrollments = await request("/admin/dashboard/enrollments?search=Dashboard%20course&status=active");
+    const enrollments = await request(
+      `/admin/dashboard/enrollments?search=${encodeURIComponent(courseTitle)}&status=active&page=1&limit=1`,
+    );
     assert.equal(enrollments.status, 200);
     const record = enrollments.body.enrollments.find((item) => String(item.id) === String(enrollmentId));
     assert.ok(record);
     assert.equal(record.status, "active");
     assert.equal(Number(record.progress_percentage), 0);
+    assert.ok(
+      enrollments.body.enrollments.some(
+        (item) => String(item.id) === String(secondEnrollmentId),
+      ),
+    );
+    assert.equal(enrollments.body.enrollments.length, 2);
+    assert.equal(enrollments.body.pagination.total, 1);
   });
 
   await t.test("pending approvals are combined and remain server paginated", async () => {

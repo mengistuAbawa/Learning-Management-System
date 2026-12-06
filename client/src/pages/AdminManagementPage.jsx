@@ -98,11 +98,11 @@ function TableFrame({ children }) {
   return <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm"><table className="w-full min-w-[760px] border-collapse text-left text-sm">{children}</table></div>;
 }
 
-function Pagination({ page, pagination, onChange }) {
+function Pagination({ page, pagination, onChange, label = "records" }) {
   if (!pagination || pagination.pages <= 1) return null;
   return (
     <div className="mt-4 flex items-center justify-between gap-3 text-sm text-slate-500">
-      <span>Page {page} of {pagination.pages} · {formatNumber(pagination.total)} records</span>
+      <span>Page {page} of {pagination.pages} · {formatNumber(pagination.total)} {label}</span>
       <div className="flex gap-2">
         <button disabled={page <= 1} onClick={() => onChange(page - 1)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-40"><ChevronLeft className="h-4 w-4" />Previous</button>
         <button disabled={page >= pagination.pages} onClick={() => onChange(page + 1)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-40">Next<ChevronRight className="h-4 w-4" /></button>
@@ -464,7 +464,7 @@ const descriptions = {
   accounts: "Manage student and instructor access. Administrators cannot deactivate their own account here.",
   courses: "Review courses, publication state, instructor assignment, and enrollment totals.",
   categories: "Create, rename, or remove unused course categories. Assigned categories cannot be deleted.",
-  enrollments: "Inspect enrollment records and completion progress. Enrollment totals represent records, not unique students.",
+  enrollments: "Review each student once, with their course enrollment records listed together.",
   announcements: "Create and publish platform announcements. Publishing takes effect immediately; scheduling is not configured.",
   analytics: "Explore real PostgreSQL aggregates. Enrollment records are counted separately from unique learners.",
   "system-health": "Live checks of the API process and PostgreSQL connection. Sensitive infrastructure details are not shown.",
@@ -484,6 +484,7 @@ function PeopleAcademicPanel(props) {
   const isPeople = ["students", "instructors", "approvals", "accounts"].includes(section);
   const isCourses = section === "courses";
   const isEnrollments = section === "enrollments";
+  const tableRows = isEnrollments ? groupEnrollmentRows(rows) : rows;
   return (
     <>
       {section === "accounts" ? (
@@ -623,7 +624,7 @@ function PeopleAcademicPanel(props) {
             {(isPeople ? ["Account", "Role", "Account status", "Approval", "Courses / activity", "Joined", "Actions"] : isCourses ? ["Course", "Instructor", "Category", "Status", "Enrollments", "Created", "Actions"] : ["Student", "Course", "Instructor", "Status", "Progress", "Requested / enrolled", "Completed", "Actions"]).map((heading) => <th key={heading} className="px-4 py-3 font-semibold">{heading}</th>)}
           </tr></thead>
           <tbody className="divide-y divide-slate-100">
-            {rows.map((row) => {
+            {tableRows.map((row) => {
               const key = String(row.id);
               const expanded = expandedId === key;
               return (
@@ -663,7 +664,7 @@ function PeopleAcademicPanel(props) {
                     <td className="px-4 py-4 text-slate-600">{row.instructor_name}</td><td className="px-4 py-4 text-slate-600">{row.category || "Uncategorized"}</td><td className="px-4 py-4"><StatusPill value={row.status} /></td><td className="px-4 py-4 text-slate-600">{formatNumber(row.enrollment_count)}</td><td className="px-4 py-4 text-slate-600">{dateText(row.created_at)}</td>
                     <td className="px-4 py-4"><div className="flex flex-wrap gap-2">{row.status !== "archived" ? <button disabled={Boolean(busy)} onClick={() => onPublish(row, row.status === "published" ? "draft" : "published")} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-50">{row.status === "published" ? "Unpublish" : "Publish"}</button> : <button disabled={Boolean(busy)} onClick={() => onPublish(row, "draft")} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium">Restore</button>}{row.status !== "archived" ? <button disabled={Boolean(busy)} onClick={() => { if (window.confirm(`Archive “${row.title}”? Existing enrollments and content will be preserved.`)) onPublish(row, "archived"); }} className="rounded-lg border border-amber-200 px-3 py-1.5 text-xs text-amber-800 disabled:opacity-50">Archive</button> : null}</div></td>
                   </> : <>
-                    <td className="px-4 py-4"><p className="font-medium text-slate-900">{row.student_name}</p><p className="text-xs text-slate-500">{row.student_email}</p></td>
+                    {row.showStudentCell ? <td rowSpan={row.studentRowSpan} className="px-4 py-4 align-middle"><p className="font-medium text-slate-900">{row.student_name}</p><p className="text-xs text-slate-500">{row.student_email}</p></td> : null}
                     <td className="px-4 py-4"><Link to={`/courses/${row.course_id}/detail`} className="font-medium text-indigo-700 hover:underline">{row.course_title}</Link></td><td className="px-4 py-4 text-slate-600">{row.instructor_name}</td><td className="px-4 py-4"><StatusPill value={row.status} /></td><td className="px-4 py-4 text-slate-600">{Number(row.progress_percentage || 0).toFixed(1)}%</td>                    <td className="px-4 py-4 text-slate-600">{dateText(row.requested_at || row.enrolled_at)}</td><td className="px-4 py-4 text-slate-600">{dateText(row.completed_at)}</td>
                     <td className="px-4 py-4">
                       {row.status === "pending" ? <div className="flex flex-wrap gap-2">
@@ -680,8 +681,26 @@ function PeopleAcademicPanel(props) {
           </tbody>
         </TableFrame>
       )}
-      <Pagination page={page} pagination={pagination} onChange={onPage} />
+      <Pagination page={page} pagination={pagination} onChange={onPage} label={isEnrollments ? "students" : "records"} />
     </>
+  );
+}
+
+function groupEnrollmentRows(rows) {
+  const enrollmentsByStudent = new Map();
+  for (const row of rows) {
+    const key = String(row.student_id);
+    const enrollments = enrollmentsByStudent.get(key) || [];
+    enrollments.push(row);
+    enrollmentsByStudent.set(key, enrollments);
+  }
+
+  return Array.from(enrollmentsByStudent.values()).flatMap((enrollments) =>
+    enrollments.map((row, index) => ({
+      ...row,
+      showStudentCell: index === 0,
+      studentRowSpan: enrollments.length,
+    })),
   );
 }
 

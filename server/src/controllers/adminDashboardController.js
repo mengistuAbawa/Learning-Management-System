@@ -403,13 +403,34 @@ async function getEnrollments(req, res, next) {
   try {
     const [count, rows] = await Promise.all([
       pool.query(
-        `SELECT COUNT(*)::int AS total FROM enrollments e
+        `SELECT COUNT(DISTINCT e.student_id)::int AS total FROM enrollments e
          JOIN users u ON u.id = e.student_id
          JOIN courses c ON c.id = e.course_id ${where}`,
         values,
       ),
       pool.query(
-        `WITH course_lessons AS (
+        `WITH filtered_enrollments AS (
+           SELECT e.id, e.student_id, u.full_name AS student_name,
+                  u.email AS student_email, e.course_id,
+                  c.title AS course_title, c.instructor_id,
+                  instructor.full_name AS instructor_name, e.status,
+                  e.created_at AS enrolled_at, e.requested_at, e.reviewed_at,
+                  e.completed_at
+           FROM enrollments e
+           JOIN users u ON u.id = e.student_id
+           JOIN courses c ON c.id = e.course_id
+           JOIN users instructor ON instructor.id = c.instructor_id
+           ${where}
+         ),
+         page_students AS (
+           SELECT student_id,
+                  MAX(COALESCE(requested_at, enrolled_at)) AS latest_enrollment
+           FROM filtered_enrollments
+           GROUP BY student_id
+           ORDER BY latest_enrollment DESC, student_id DESC
+           LIMIT $${values.length + 1} OFFSET $${values.length + 2}
+         ),
+         course_lessons AS (
            SELECT m.course_id, COUNT(l.id)::int AS total
            FROM modules m LEFT JOIN lessons l ON l.module_id = m.id
            GROUP BY m.course_id
@@ -418,23 +439,19 @@ async function getEnrollments(req, res, next) {
            SELECT lp.enrollment_id, COUNT(*) FILTER (WHERE lp.completed)::int AS completed
            FROM lesson_progress lp GROUP BY lp.enrollment_id
          )
-         SELECT e.id, e.student_id, u.full_name AS student_name, u.email AS student_email,
-                e.course_id, c.title AS course_title, c.instructor_id,
-                instructor.full_name AS instructor_name, e.status,
-                e.created_at AS enrolled_at, e.requested_at, e.reviewed_at,
-                e.completed_at,
+         SELECT e.id, e.student_id, e.student_name, e.student_email,
+                e.course_id, e.course_title, e.instructor_id,
+                e.instructor_name, e.status, e.enrolled_at,
+                e.requested_at, e.reviewed_at, e.completed_at,
                 CASE WHEN COALESCE(cl.total, 0) = 0 THEN 0
                   ELSE ROUND(100.0 * COALESCE(p.completed, 0) / cl.total, 1)
                 END AS progress_percentage
-         FROM enrollments e
-         JOIN users u ON u.id = e.student_id
-         JOIN courses c ON c.id = e.course_id
-         JOIN users instructor ON instructor.id = c.instructor_id
-         LEFT JOIN course_lessons cl ON cl.course_id = c.id
+         FROM filtered_enrollments e
+         JOIN page_students ps ON ps.student_id = e.student_id
+         LEFT JOIN course_lessons cl ON cl.course_id = e.course_id
          LEFT JOIN progress p ON p.enrollment_id = e.id
-         ${where}
-         ORDER BY COALESCE(e.requested_at, e.created_at) DESC, e.id DESC
-         LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+         ORDER BY ps.latest_enrollment DESC, e.student_id,
+                  COALESCE(e.requested_at, e.enrolled_at) DESC, e.id DESC`,
         [...values, pageInfo.limit, pageInfo.offset],
       ),
     ]);
