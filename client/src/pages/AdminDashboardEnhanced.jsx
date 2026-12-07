@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  ArrowUpRight,
   BookOpen,
+  CheckCircle2,
+  ClipboardCheck,
+  GraduationCap,
   Loader,
   LogOut,
   Users,
@@ -24,15 +28,26 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getAdminAnalyticsOverview } from "../services/analyticsService";
+import { getAttendanceAnalytics } from "../services/attendanceService";
 import api from "../services/api";
 import DashboardSidebar from "../components/DashboardSidebar";
 import DashboardThemeToggle from "../components/DashboardThemeToggle";
 import { useLanguage } from "../context/LanguageContext";
+import {
+  formatDashboardCount,
+  formatDashboardPercent,
+  parseDashboardNumber,
+} from "../utils/adminDashboardMetrics";
+
+function getRequestErrorMessage(error, fallback) {
+  return error?.response?.data?.message || error?.message || fallback;
+}
 
 export default function AdminDashboardEnhanced() {
   const { user, logout } = useAuth();
   const { setLanguage } = useLanguage();
   const navigate = useNavigate();
+  const profileMenuRef = useRef(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -40,7 +55,10 @@ export default function AdminDashboardEnhanced() {
   const [analyticsError, setAnalyticsError] = useState("");
   const [analytics, setAnalytics] = useState(null);
   const [darkTheme, setDarkTheme] = useState(
-    () => localStorage.getItem("learnsphere-admin-theme") === "dark"
+    () => {
+      const savedTheme = localStorage.getItem("learnsphere-admin-theme");
+      return savedTheme === null ? true : savedTheme === "dark";
+    }
   );
   const [recentUsers, setRecentUsers] = useState([]);
   const [recentUsersError, setRecentUsersError] = useState("");
@@ -62,6 +80,13 @@ export default function AdminDashboardEnhanced() {
   const [pendingStudents, setPendingStudents] = useState([]);
   const [pendingInstructorCount, setPendingInstructorCount] = useState(0);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [dashboardAnalytics, setDashboardAnalytics] = useState(null);
+  const [dashboardAnalyticsError, setDashboardAnalyticsError] = useState("");
+  const [attendanceAnalytics, setAttendanceAnalytics] = useState(null);
+  const [attendanceAnalyticsError, setAttendanceAnalyticsError] = useState("");
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditLogsError, setAuditLogsError] = useState("");
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [pendingStudentsError, setPendingStudentsError] = useState("");
   const [loadingPendingStudents, setLoadingPendingStudents] = useState(true);
   const [approvalActionError, setApprovalActionError] = useState("");
@@ -89,45 +114,125 @@ export default function AdminDashboardEnhanced() {
   const [creatingInstructor, setCreatingInstructor] = useState(false);
 
   useEffect(() => {
-    async function loadDashboardData() {
-      try {
-        setLoading(true);
-        setError("");
+    let active = true;
 
-        // Load analytics
-        try {
-          const analyticsData = await getAdminAnalyticsOverview();
-          setAnalytics(analyticsData);
+    async function loadDashboardData() {
+      setLoading(true);
+      setError("");
+      try {
+        const [
+          analyticsResult,
+          recentUsersResult,
+          dashboardAnalyticsResult,
+          attendanceResult,
+          auditLogsResult,
+        ] = await Promise.allSettled([
+          getAdminAnalyticsOverview(),
+          api.get("/users/recent"),
+          api.get("/admin/dashboard/analytics", { params: { months: 12 } }),
+          getAttendanceAnalytics(),
+          api.get("/admin/audit-logs", { params: { page: 1, limit: 8 } }),
+        ]);
+        if (!active) return;
+
+        const overview = analyticsResult.status === "fulfilled"
+          ? analyticsResult.value
+          : null;
+        if (overview && overview.summary && typeof overview.summary === "object") {
+          setAnalytics(overview);
           setAnalyticsError("");
-        } catch (requestError) {
+        } else {
           setAnalytics(null);
           setAnalyticsError(
-            requestError.response?.data?.message ||
-              "Unable to load platform analytics."
+            analyticsResult.status === "rejected"
+              ? getRequestErrorMessage(
+                  analyticsResult.reason,
+                  "Unable to load platform analytics."
+                )
+              : "The platform analytics response is incomplete."
           );
         }
 
-        try {
-          const response = await api.get("/users/recent");
-          setRecentUsers(response.data.users || []);
+        if (recentUsersResult.status === "fulfilled") {
+          const users = recentUsersResult.value.data?.users;
+          setRecentUsers(Array.isArray(users) ? users : []);
           setRecentUsersError("");
-        } catch (requestError) {
+        } else {
           setRecentUsersError(
-            requestError.response?.data?.message ||
+            getRequestErrorMessage(
+              recentUsersResult.reason,
               "Unable to load recently registered users."
+            )
           );
         }
-      } catch (err) {
-        setError(
-          err.response?.data?.message ||
-            "Failed to load dashboard data. Please refresh the page.",
-        );
+
+        if (dashboardAnalyticsResult.status === "fulfilled") {
+          const data = dashboardAnalyticsResult.value.data;
+          setDashboardAnalytics(data && Array.isArray(data.trends) ? data : null);
+          setDashboardAnalyticsError(
+            data && Array.isArray(data.trends)
+              ? ""
+              : "Platform analytics returned an invalid response."
+          );
+        } else {
+          setDashboardAnalytics(null);
+          setDashboardAnalyticsError(
+            getRequestErrorMessage(
+              dashboardAnalyticsResult.reason,
+              "Unable to load course and enrollment analytics."
+            )
+          );
+        }
+
+        if (attendanceResult.status === "fulfilled") {
+          const data = attendanceResult.value;
+          setAttendanceAnalytics(data?.overview ? data : null);
+          setAttendanceAnalyticsError(
+            data?.overview ? "" : "Attendance analytics returned an invalid response."
+          );
+        } else {
+          setAttendanceAnalytics(null);
+          setAttendanceAnalyticsError(
+            getRequestErrorMessage(
+              attendanceResult.reason,
+              "Unable to load attendance analytics."
+            )
+          );
+        }
+
+        if (auditLogsResult.status === "fulfilled") {
+          const logs = auditLogsResult.value.data?.logs;
+          setAuditLogs(Array.isArray(logs) ? logs : []);
+          setAuditLogsError(
+            Array.isArray(logs)
+              ? ""
+              : "Administrative activity returned an invalid response."
+          );
+        } else {
+          setAuditLogs([]);
+          setAuditLogsError(
+            getRequestErrorMessage(
+              auditLogsResult.reason,
+              "Unable to load recent administrative activity."
+            )
+          );
+        }
+      } catch (requestError) {
+        if (active) {
+          setError(getRequestErrorMessage(
+            requestError,
+            "Failed to load dashboard data. Please refresh the page."
+          ));
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     loadDashboardData();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -145,6 +250,22 @@ export default function AdminDashboardEnhanced() {
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [mobileNavOpen]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return undefined;
+    function closeProfileMenu(event) {
+      if (event.key === "Escape") setProfileMenuOpen(false);
+      if (event.type === "mousedown" && !profileMenuRef.current?.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    }
+    document.addEventListener("keydown", closeProfileMenu);
+    document.addEventListener("mousedown", closeProfileMenu);
+    return () => {
+      document.removeEventListener("keydown", closeProfileMenu);
+      document.removeEventListener("mousedown", closeProfileMenu);
+    };
+  }, [profileMenuOpen]);
 
   useEffect(() => {
     async function loadPendingStudents() {
@@ -619,13 +740,32 @@ export default function AdminDashboardEnhanced() {
   }
 
   const summary = analytics?.summary;
-  const monthlyTrends = analytics?.monthlyTrends || [];
-  const maxMonthlyActivity = Math.max(
+  const monthlyTrends = dashboardAnalytics?.trends || [];
+  const maxMonthlyRegistrations = Math.max(
     1,
     ...monthlyTrends.map((month) =>
-      Math.max(Number(month.new_users) || 0, Number(month.new_enrollments) || 0)
+      parseDashboardNumber(month.students) || 0
     )
   );
+  const distributions = dashboardAnalytics?.distributions || [];
+  const getDistributionCount = (metric, label) =>
+    parseDashboardNumber(
+      distributions.find((item) => item.metric === metric && item.label === label)?.count
+    ) ?? 0;
+  const courseStatusCounts = {
+    published: getDistributionCount("courses", "published"),
+    draft: getDistributionCount("courses", "draft"),
+    archived: getDistributionCount("courses", "archived"),
+  };
+  const enrollmentStatusCounts = {
+    pending: getDistributionCount("enrollments", "pending"),
+    active: getDistributionCount("enrollments", "active"),
+    completed: getDistributionCount("enrollments", "completed"),
+  };
+  const attendanceSummary = attendanceAnalytics?.overview;
+  const popularCourses = Array.isArray(dashboardAnalytics?.popular_courses)
+    ? dashboardAnalytics.popular_courses
+    : [];
 
   return (
     <div
@@ -667,25 +807,22 @@ export default function AdminDashboardEnhanced() {
               <ShieldAlert className="h-5 w-5 text-white" aria-hidden="true" />
             </div>
             <span className="min-w-0">
-              <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-600">Administrator workspace</span>
+              <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-400">Dashboard · Overview</span>
               <span className="block max-w-[12rem] truncate text-base font-bold tracking-tight text-slate-900 sm:max-w-none sm:text-lg">
                 {settingsDraft.platform_name || "LearnSphere LMS"}
               </span>
             </span>
           </Link>
 
-          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1 sm:gap-2">
             <Link
               to="/courses"
-              className="hidden rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700 xl:inline-flex"
+              aria-label="Create course"
+              title="Create course"
+              className="inline-flex items-center gap-2 rounded-xl border border-indigo-400/30 bg-indigo-500/10 px-2.5 py-2 text-xs font-semibold text-indigo-300 transition hover:bg-indigo-500/20 sm:px-3 sm:text-sm"
             >
-              Courses
-            </Link>
-            <Link
-              to="/live-classes"
-              className="hidden rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700 xl:inline-flex"
-            >
-              Live classes
+              <BookOpen className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Create Course</span>
             </Link>
             <button
               type="button"
@@ -693,7 +830,7 @@ export default function AdminDashboardEnhanced() {
               aria-controls="student-accounts"
               aria-expanded={showStudentForm}
               aria-label="Add student"
-              className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-700 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-600 bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400/50 hover:bg-slate-700 sm:px-3 sm:text-sm"
             >
               <UserPlus className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Add Student</span>
@@ -704,17 +841,26 @@ export default function AdminDashboardEnhanced() {
               aria-controls="instructor-accounts"
               aria-expanded={showInstructorForm}
               aria-label="Add instructor"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-2 text-sm font-semibold text-white shadow-md shadow-indigo-200 transition hover:from-indigo-700 hover:to-violet-700"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-2.5 py-2 text-xs font-semibold text-white shadow-md shadow-indigo-950/30 transition hover:from-indigo-500 hover:to-violet-500 sm:px-3 sm:text-sm"
             >
               <UserPlus className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Add Instructor</span>
             </button>
             <Link
+              to="/admin/enrollments"
+              aria-label="Bulk enrollment"
+              title="Bulk enrollment"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-600 bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400/50 hover:bg-slate-700 sm:px-3 sm:text-sm"
+            >
+              <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Bulk Enrollment</span>
+            </Link>
+            <Link
               to="/notifications"
               aria-label={`${unreadNotificationCount} unread notifications`}
-              className="relative rounded-xl p-2.5 transition hover:bg-indigo-50"
+              className="relative rounded-xl p-2.5 transition hover:bg-slate-800"
             >
-              <Bell className="h-5 w-5 text-slate-600" aria-hidden="true" />
+              <Bell className="h-5 w-5 text-slate-300" aria-hidden="true" />
               {unreadNotificationCount > 0 ? (
                 <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
                   {unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}
@@ -727,30 +873,44 @@ export default function AdminDashboardEnhanced() {
               onToggle={() => setDarkTheme((current) => !current)}
             />
 
-            <Link
-              to="/admin/settings"
-              aria-label="Administrator profile and settings"
-              className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-gradient-to-br from-indigo-400 to-violet-700 shadow-sm ring-1 ring-indigo-100"
-            >
-              {user?.avatar_url ? (
-                <img
-                  src={user.avatar_url}
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <UserRound className="h-5 w-5 text-white" />
-              )}
-            </Link>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 sm:flex"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              Log out
-            </button>
+            <div className="relative" ref={profileMenuRef}>
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((open) => !open)}
+                aria-label="Open administrator profile menu"
+                aria-expanded={profileMenuOpen}
+                className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-indigo-400/40 bg-gradient-to-br from-indigo-500 to-violet-700 shadow-sm"
+              >
+                {user?.avatar_url ? (
+                  <img src={user.avatar_url} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <UserRound className="h-5 w-5 text-white" />
+                )}
+              </button>
+              {profileMenuOpen ? (
+                <div className="absolute right-0 z-30 mt-2 w-60 rounded-2xl border border-slate-700 bg-slate-900 p-2 shadow-2xl">
+                  <div className="border-b border-slate-700 px-3 py-2">
+                    <p className="truncate text-sm font-semibold text-slate-100">{user?.full_name || "Administrator"}</p>
+                    <p className="truncate text-xs text-slate-400">{user?.email || "Administrator"}</p>
+                  </div>
+                  <Link
+                    to="/admin/settings"
+                    onClick={() => setProfileMenuOpen(false)}
+                    className="mt-1 flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-slate-300 hover:bg-slate-800"
+                  >
+                    <Settings className="h-4 w-4" /> Profile and settings
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-rose-300 hover:bg-rose-500/10"
+                  >
+                    <LogOut className="h-4 w-4" aria-hidden="true" />
+                    Log out
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
       </header>
@@ -775,6 +935,18 @@ export default function AdminDashboardEnhanced() {
               <p className="text-xs font-bold uppercase tracking-[0.22em] text-indigo-200">LearnSphere · administration</p>
               <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Welcome back, {user?.full_name?.split(/\s+/)[0] || "Administrator"}</h1>
               <p className="mt-2 max-w-2xl text-sm text-indigo-100 sm:text-base">Your platform at a glance. Review activity, manage your community, and keep learning on track.</p>
+              <p className="mt-3 text-xs font-medium text-indigo-200">
+                {new Intl.DateTimeFormat(undefined, {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                  year: "numeric",
+                }).format(new Date())}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Link to="/courses" className="rounded-lg bg-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/20">Create a course</Link>
+                <Link to="/admin/enrollments" className="rounded-lg bg-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/20">Bulk enroll students</Link>
+              </div>
             </div>
             <div className="flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-indigo-50 backdrop-blur">
               <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
@@ -790,200 +962,345 @@ export default function AdminDashboardEnhanced() {
         >
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-400">
                 Platform insights
               </p>
               <h2
                 id="platform-analytics-heading"
                 className="mt-1 text-2xl font-bold text-slate-900"
               >
-                Analytics
+                At a glance
               </h2>
             </div>
             <Link
-              to="/analytics"
-              className="text-sm font-semibold text-indigo-600 hover:text-indigo-700"
+              to="/admin/analytics"
+              className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-400 hover:text-indigo-300"
             >
-              Open detailed analytics
+              Open detailed analytics <ArrowUpRight className="h-4 w-4" />
             </Link>
           </div>
 
           {analyticsError ? (
             <p
               role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+              className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-4 text-sm text-rose-300"
             >
               {analyticsError}
             </p>
           ) : summary ? (
-            <>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {[
-                  {
-                    label: "Total users",
-                    value: summary.total_users,
-                    detail: `${summary.active_users} active`,
-                    icon: Users,
-                    color: "bg-indigo-100 text-indigo-700",
-                  },
-                  {
-                    label: "Approved students",
-                    value: summary.total_students,
-                    detail: `${summary.active_students} active · ${summary.pending_student_registrations} pending`,
-                    icon: UserRound,
-                    color: "bg-cyan-100 text-cyan-700",
-                  },
-                  {
-                    label: "Instructors",
-                    value: summary.total_instructors,
-                    detail: `${pendingInstructorCount} pending approval`,
-                    icon: UserCheck,
-                    color: "bg-violet-100 text-violet-700",
-                  },
-                  {
-                    label: "Courses",
-                    value: summary.total_courses,
-                    detail: `${summary.published_courses} published`,
-                    icon: BookOpen,
-                    color: "bg-emerald-100 text-emerald-700",
-                  },
-                  {
-                    label: "Enrollment records",
-                    value: summary.total_enrollments,
-                    detail: `${summary.completed_enrollments} completed · not unique learners`,
-                    icon: TrendingUp,
-                    color: "bg-amber-100 text-amber-700",
-                  },
-                  {
-                    label: "Course completion rate",
-                    value: `${Number(summary.course_completion_rate || 0).toFixed(1)}%`,
-                    detail: "Completed / active and completed enrollments",
-                    icon: UserCheck,
-                    color: "bg-emerald-100 text-emerald-700",
-                  },
-                ].map(({ label, value, detail, icon: Icon, color }) => (
-                  <article
-                    key={label}
-                    className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-sm text-slate-600">{label}</p>
-                        <p className="mt-2 text-3xl font-bold text-slate-900">
-                          {Number(value || 0).toLocaleString()}
-                        </p>
-                        <p className="mt-1 text-xs text-slate-500">{detail}</p>
-                      </div>
-                      <span className={`rounded-xl p-3 ${color}`}>
-                        <Icon className="h-5 w-5" />
-                      </span>
-                    </div>
-                  </article>
-                ))}
-              </div>
-
-              <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]">
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                  <h3 className="font-bold text-slate-900">
-                    Monthly platform activity
-                  </h3>
-                  <p className="mt-1 text-sm text-slate-500">
-                    New users and enrollments over the last 12 months
-                  </p>
-                  {monthlyTrends.length === 0 ? (
-                    <p className="mt-8 text-sm text-slate-500">
-                      No monthly activity is available yet.
-                    </p>
-                  ) : (
-                    <>
-                      <div className="mt-6 flex flex-wrap gap-4 text-xs text-slate-600">
-                        <span className="inline-flex items-center gap-2">
-                          <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
-                          New users
-                        </span>
-                        <span className="inline-flex items-center gap-2">
-                          <span className="h-2.5 w-2.5 rounded-full bg-cyan-500" />
-                          Enrollments
-                        </span>
-                      </div>
-                      <div
-                        aria-label="Monthly new users and enrollments bar chart"
-                        className="mt-4 grid grid-cols-6 gap-2 sm:grid-cols-12 sm:gap-3"
-                      >
-                        {monthlyTrends.map((month) => {
-                          const users = Number(month.new_users) || 0;
-                          const enrollments = Number(month.new_enrollments) || 0;
-                          const usersHeight = Math.max(
-                            users ? 5 : 0,
-                            (users / maxMonthlyActivity) * 100
-                          );
-                          const enrollmentsHeight = Math.max(
-                            enrollments ? 5 : 0,
-                            (enrollments / maxMonthlyActivity) * 100
-                          );
-                          const monthLabel = new Date(
-                            `${month.month}-01T00:00:00`
-                          ).toLocaleDateString(undefined, { month: "short" });
-
-                          return (
-                            <div
-                              key={month.month}
-                              className="flex min-w-0 flex-col items-center"
-                              title={`${month.month}: ${users} users, ${enrollments} enrollments`}
-                            >
-                              <div className="flex h-28 w-full items-end justify-center gap-0.5 border-b border-slate-200 sm:h-32 sm:gap-1">
-                                <span
-                                  className="w-2/5 rounded-t bg-indigo-500"
-                                  style={{ height: `${usersHeight}%` }}
-                                />
-                                <span
-                                  className="w-2/5 rounded-t bg-cyan-500"
-                                  style={{ height: `${enrollmentsHeight}%` }}
-                                />
-                              </div>
-                              <span className="mt-2 text-[10px] text-slate-500">
-                                {monthLabel}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )}
-                </section>
-
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                  <h3 className="font-bold text-slate-900">Recent activity</h3>
-                  <div className="mt-4 space-y-4">
-                    {(analytics.recentActivity || []).slice(0, 5).map((item, index) => (
-                      <article
-                        key={`${item.type}-${item.activity_at}-${index}`}
-                        className="border-b border-slate-100 pb-3 last:border-0"
-                      >
-                        <p className="text-sm font-medium text-slate-800">
-                          {item.user_name} · {item.title}
-                        </p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {item.course_title} ·{" "}
-                          {item.activity_at
-                            ? new Date(item.activity_at).toLocaleDateString()
-                            : "Date unavailable"}
-                        </p>
-                      </article>
-                    ))}
-                    {!analytics.recentActivity?.length && (
-                      <p className="text-sm text-slate-500">
-                        No learning activity recorded yet.
+            <div className="grid grid-cols-1 gap-3 min-[375px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {[
+                {
+                  label: "Total users",
+                  value: formatDashboardCount(summary.total_users),
+                  detail: `${formatDashboardCount(summary.active_users)} active accounts`,
+                  icon: Users,
+                  color: "from-indigo-500/20 to-violet-500/10 text-indigo-300",
+                  to: "/admin/accounts",
+                },
+                {
+                  label: "Active students",
+                  value: formatDashboardCount(summary.active_students),
+                  detail: `${formatDashboardCount(summary.total_students)} approved`,
+                  icon: GraduationCap,
+                  color: "from-cyan-500/20 to-blue-500/10 text-cyan-300",
+                  to: "/admin/students",
+                },
+                {
+                  label: "Pending students",
+                  value: formatDashboardCount(summary.pending_student_registrations),
+                  detail: "Awaiting account review",
+                  icon: UserCheck,
+                  color: "from-amber-500/20 to-orange-500/10 text-amber-300",
+                  to: "/admin/approvals",
+                },
+                {
+                  label: "Total instructors",
+                  value: formatDashboardCount(summary.total_instructors),
+                  detail: `${formatDashboardCount(pendingInstructorCount)} pending approval`,
+                  icon: UserRound,
+                  color: "from-violet-500/20 to-fuchsia-500/10 text-violet-300",
+                  to: "/admin/instructors",
+                },
+                {
+                  label: "Published courses",
+                  value: formatDashboardCount(summary.published_courses),
+                  detail: `${formatDashboardCount(summary.total_courses)} total courses`,
+                  icon: BookOpen,
+                  color: "from-emerald-500/20 to-teal-500/10 text-emerald-300",
+                  to: "/admin/courses",
+                },
+                {
+                  label: "Total enrollments",
+                  value: formatDashboardCount(summary.total_enrollments),
+                  detail: "Enrollment records, not unique learners",
+                  icon: TrendingUp,
+                  color: "from-sky-500/20 to-indigo-500/10 text-sky-300",
+                  to: "/admin/enrollments",
+                },
+                {
+                  label: "Completed enrollments",
+                  value: formatDashboardCount(summary.completed_enrollments),
+                  detail: `${formatDashboardCount(summary.eligible_enrollments)} active or completed`,
+                  icon: CheckCircle2,
+                  color: "from-green-500/20 to-emerald-500/10 text-green-300",
+                  to: "/admin/enrollments",
+                },
+                {
+                  label: "Course completion rate",
+                  value: formatDashboardPercent(summary.course_completion_rate),
+                  detail: "Completed ÷ active and completed records",
+                  icon: ClipboardCheck,
+                  color: "from-fuchsia-500/20 to-purple-500/10 text-fuchsia-300",
+                  to: "/admin/analytics",
+                },
+              ].map(({ label, value, detail, icon: Icon, color, to }) => (
+                <Link
+                  key={label}
+                  to={to}
+                  className="dashboard-premium-panel group rounded-2xl border border-slate-700/80 bg-slate-900/80 p-4 shadow-lg shadow-slate-950/10 transition hover:-translate-y-0.5 hover:border-indigo-400/50 hover:bg-slate-800/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 sm:p-5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-400">{label}</p>
+                      <p className="mt-2 text-2xl font-bold tracking-tight text-slate-100 sm:text-3xl">
+                        {value}
                       </p>
-                    )}
+                      <p className="mt-2 text-xs text-slate-500">{detail}</p>
+                    </div>
+                    <span className={`rounded-xl bg-gradient-to-br p-2.5 ${color}`}>
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
                   </div>
-                </section>
-              </div>
-            </>
+                </Link>
+              ))}
+            </div>
           ) : (
-            <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">
+            <p className="rounded-xl border border-slate-700 bg-slate-900 p-5 text-sm text-slate-400">
               Analytics are unavailable.
             </p>
+          )}
+        </section>
+
+        <section className="mb-8 grid gap-4 xl:grid-cols-2">
+          <article className="dashboard-premium-panel rounded-2xl border border-slate-700/80 bg-slate-900/80 p-5 shadow-xl sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-300">Growth</p>
+                <h3 className="mt-1 text-lg font-bold text-slate-100">Student registrations</h3>
+                <p className="mt-1 text-sm text-slate-400">New student accounts over the last 12 months</p>
+              </div>
+              <Link to="/admin/students" className="text-xs font-semibold text-indigo-300 hover:text-indigo-200">Manage students</Link>
+            </div>
+            {dashboardAnalyticsError ? (
+              <p role="alert" className="mt-5 text-sm text-rose-300">{dashboardAnalyticsError}</p>
+            ) : monthlyTrends.length ? (
+              <div className="mt-6 grid grid-cols-6 gap-2 sm:grid-cols-12 sm:gap-3" aria-label="Monthly student registrations">
+                {monthlyTrends.map((month) => {
+                  const registrations = parseDashboardNumber(month.students) ?? 0;
+                  const height = registrations
+                    ? Math.max(5, (registrations / maxMonthlyRegistrations) * 100)
+                    : 0;
+                  const parsedMonth = new Date(`${month.month}-01T00:00:00`);
+                  const label = Number.isNaN(parsedMonth.valueOf())
+                    ? "—"
+                    : parsedMonth.toLocaleDateString(undefined, { month: "short" });
+                  return (
+                    <div key={month.month} className="flex min-w-0 flex-col items-center" title={`${month.month}: ${formatDashboardCount(registrations)} students`}>
+                      <span className="mb-1 text-[10px] text-slate-400">{formatDashboardCount(registrations)}</span>
+                      <div className="flex h-24 w-full items-end justify-center border-b border-slate-700 sm:h-28">
+                        <span className="w-3/5 rounded-t bg-gradient-to-t from-indigo-600 to-violet-400" style={{ height: `${height}%` }} />
+                      </div>
+                      <span className="mt-2 text-[10px] text-slate-500">{label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="mt-6 text-sm text-slate-400">No registration trend data is available.</p>
+            )}
+            {summary ? (
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <div className="dashboard-premium-inset rounded-xl bg-slate-800/80 p-3">
+                  <p className="text-xs text-slate-400">Active students</p>
+                  <p className="mt-1 text-lg font-bold text-emerald-300">{formatDashboardCount(summary.active_students)}</p>
+                </div>
+                <div className="dashboard-premium-inset rounded-xl bg-slate-800/80 p-3">
+                  <p className="text-xs text-slate-400">Pending accounts</p>
+                  <p className="mt-1 text-lg font-bold text-amber-300">{formatDashboardCount(summary.pending_student_registrations)}</p>
+                </div>
+              </div>
+            ) : null}
+          </article>
+
+          <article className="dashboard-premium-panel rounded-2xl border border-slate-700/80 bg-slate-900/80 p-5 shadow-xl sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-300">Academic</p>
+                <h3 className="mt-1 text-lg font-bold text-slate-100">Course analytics</h3>
+                <p className="mt-1 text-sm text-slate-400">Publication status and most-enrolled courses</p>
+              </div>
+              <Link to="/admin/courses" className="text-xs font-semibold text-indigo-300 hover:text-indigo-200">Manage courses</Link>
+            </div>
+            {dashboardAnalyticsError ? (
+              <p role="alert" className="mt-5 text-sm text-rose-300">{dashboardAnalyticsError}</p>
+            ) : (
+              <>
+                <div className="mt-5 space-y-3">
+                  {[
+                    ["Published", courseStatusCounts.published, "bg-emerald-400"],
+                    ["Draft", courseStatusCounts.draft, "bg-amber-400"],
+                    ["Archived", courseStatusCounts.archived, "bg-slate-500"],
+                  ].map(([label, count, color]) => {
+                    const total = parseDashboardNumber(summary?.total_courses) ?? 0;
+                    const width = total ? Math.min(100, (count / total) * 100) : 0;
+                    return (
+                      <div key={label}>
+                        <div className="mb-1 flex justify-between text-xs">
+                          <span className="text-slate-300">{label}</span>
+                          <span className="font-semibold text-slate-200">{formatDashboardCount(count)}</span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+                          <span className={`block h-full rounded-full ${color}`} style={{ width: `${width}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="mt-5 border-t border-slate-700 pt-4">
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Most enrolled</h4>
+                  {popularCourses.length ? (
+                    <ol className="mt-2 space-y-2">
+                      {popularCourses.slice(0, 3).map((course, index) => (
+                        <li key={course.id} className="flex items-center gap-3">
+                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-indigo-500/15 text-xs font-bold text-indigo-300">{index + 1}</span>
+                          <span className="min-w-0 flex-1 truncate text-sm text-slate-200">{course.title}</span>
+                          <span className="text-xs text-slate-400">{formatDashboardCount(course.enrollment_count)} learners</span>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="mt-2 text-sm text-slate-400">No course enrollment data is available.</p>
+                  )}
+                </div>
+              </>
+            )}
+          </article>
+        </section>
+
+        <section className="mb-8 grid gap-4 xl:grid-cols-2">
+          <article className="dashboard-premium-panel rounded-2xl border border-slate-700/80 bg-slate-900/80 p-5 shadow-xl sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Enrollment</p>
+                <h3 className="mt-1 text-lg font-bold text-slate-100">Enrollment activity</h3>
+                <p className="mt-1 text-sm text-slate-400">Current enrollment records by status</p>
+              </div>
+              <Link to="/admin/enrollments" className="text-xs font-semibold text-indigo-300 hover:text-indigo-200">Manage enrollments</Link>
+            </div>
+            {dashboardAnalyticsError ? (
+              <p role="alert" className="mt-5 text-sm text-rose-300">{dashboardAnalyticsError}</p>
+            ) : (
+              <div className="mt-5 grid grid-cols-1 gap-3 min-[375px]:grid-cols-3">
+                {[
+                  ["Active", enrollmentStatusCounts.active, "text-sky-300", "bg-sky-400/10"],
+                  ["Completed", enrollmentStatusCounts.completed, "text-emerald-300", "bg-emerald-400/10"],
+                  ["Pending", enrollmentStatusCounts.pending, "text-amber-300", "bg-amber-400/10"],
+                ].map(([label, count, color, background]) => (
+                  <div key={label} className={`rounded-xl border border-slate-700 p-4 ${background}`}>
+                    <p className="text-xs text-slate-400">{label}</p>
+                    <p className={`mt-2 text-2xl font-bold ${color}`}>{formatDashboardCount(count)}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+            {monthlyTrends.length ? (
+              <div className="mt-5 border-t border-slate-700 pt-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Monthly enrollments</p>
+                <div className="mt-3 flex h-20 items-end gap-1.5">
+                  {monthlyTrends.map((month) => {
+                    const amount = parseDashboardNumber(month.enrollments) ?? 0;
+                    const maximum = Math.max(1, ...monthlyTrends.map((item) => parseDashboardNumber(item.enrollments) ?? 0));
+                    const height = amount ? Math.max(6, (amount / maximum) * 100) : 0;
+                    return <span key={month.month} className="min-w-0 flex-1 rounded-t bg-gradient-to-t from-cyan-700 to-cyan-300" style={{ height: `${height}%` }} title={`${month.month}: ${formatDashboardCount(amount)} enrollments`} />;
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </article>
+
+          <article className="dashboard-premium-panel rounded-2xl border border-slate-700/80 bg-slate-900/80 p-5 shadow-xl sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-300">Participation</p>
+                <h3 className="mt-1 text-lg font-bold text-slate-100">Attendance analytics</h3>
+                <p className="mt-1 text-sm text-slate-400">Closed attendance sessions across the platform</p>
+              </div>
+              <Link to="/attendance" className="text-xs font-semibold text-indigo-300 hover:text-indigo-200">Open attendance</Link>
+            </div>
+            {attendanceAnalyticsError ? (
+              <p role="alert" className="mt-5 text-sm text-rose-300">{attendanceAnalyticsError}</p>
+            ) : attendanceSummary ? (
+              <>
+                <div className="mt-5 flex flex-wrap items-center gap-5">
+                  <div className="grid h-28 w-28 shrink-0 place-items-center rounded-full bg-gradient-to-br from-emerald-400 via-cyan-400 to-indigo-500 p-1">
+                    <div className="grid h-full w-full place-items-center rounded-full bg-slate-900 text-center">
+                      <span className="text-xl font-bold text-slate-100">{formatDashboardPercent(attendanceSummary.attendance_percentage)}</span>
+                      <span className="text-[10px] text-slate-400">overall</span>
+                    </div>
+                  </div>
+                  <div className="grid min-w-[180px] flex-1 grid-cols-2 gap-3">
+                    {[
+                      ["Present", attendanceSummary.present_count, "text-emerald-300"],
+                      ["Absent", attendanceSummary.absent_count, "text-rose-300"],
+                      ["Late", attendanceSummary.late_count, "text-amber-300"],
+                      ["Closed sessions", attendanceSummary.total_sessions, "text-sky-300"],
+                    ].map(([label, count, color]) => (
+                      <div key={label} className="dashboard-premium-inset rounded-xl bg-slate-800/80 p-3">
+                        <p className="text-xs text-slate-400">{label}</p>
+                        <p className={`mt-1 text-lg font-bold ${color}`}>{formatDashboardCount(count)}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className="mt-5 text-sm text-slate-400">Attendance analytics are not available yet.</p>
+            )}
+          </article>
+        </section>
+
+        <section className="dashboard-premium-panel mb-8 rounded-2xl border border-slate-700/80 bg-slate-900/80 p-5 shadow-xl sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-300">Administration</p>
+              <h3 className="mt-1 text-lg font-bold text-slate-100">Recent activity</h3>
+              <p className="mt-1 text-sm text-slate-400">Recent administrative actions recorded by the platform</p>
+            </div>
+            <Link to="/admin/audit-logs" className="text-xs font-semibold text-indigo-300 hover:text-indigo-200">View audit log</Link>
+          </div>
+          {auditLogsError ? (
+            <p role="alert" className="mt-4 text-sm text-rose-300">{auditLogsError}</p>
+          ) : auditLogs.length ? (
+            <div className="mt-4 divide-y divide-slate-700/80">
+              {auditLogs.slice(0, 6).map((item) => (
+                <article key={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-200">
+                      {item.actor_name || "Administrator"} · {item.action}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {item.resource}{item.resource_id ? ` #${item.resource_id}` : ""} · HTTP {formatDashboardCount(item.response_status)}
+                    </p>
+                  </div>
+                  <time className="shrink-0 text-xs text-slate-500" dateTime={item.created_at}>
+                    {item.created_at ? new Date(item.created_at).toLocaleString() : "Date unavailable"}
+                  </time>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-4 text-sm text-slate-400">No administrative activity has been recorded yet.</p>
           )}
         </section>
 
@@ -1284,10 +1601,10 @@ export default function AdminDashboardEnhanced() {
             <div className="mb-6 flex items-center justify-between">
               <h2 className="font-bold text-slate-900">Recently Added Users</h2>
               <Link
-                to="#"
+                to="/admin/accounts"
                 className="text-sm text-indigo-600 hover:text-indigo-700 font-semibold"
               >
-                View All
+                Manage users
               </Link>
             </div>
 
@@ -1446,69 +1763,39 @@ export default function AdminDashboardEnhanced() {
             )}
           </div>
 
-          {/* Recently Added Courses */}
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="mb-6 flex items-center justify-between">
               <h2 className="font-bold text-slate-900">
-                Recently Added Courses
+                Most Enrolled Courses
               </h2>
               <Link
-                to="/courses"
+                to="/admin/courses"
                 className="text-sm text-indigo-600 hover:text-indigo-700 font-semibold"
               >
-                View All
+                Manage courses
               </Link>
             </div>
-
-            <div className="space-y-4">
-              {[
-                {
-                  name: "OSHA Training - Level One",
-                  category: "Personal Development",
-                  date: "Feb 16, 2023",
-                  color: "bg-indigo-100",
-                },
-                {
-                  name: "Test Video",
-                  category: "Sales and Marketing",
-                  date: "Oct 28, 2022",
-                  color: "bg-purple-100",
-                },
-                {
-                  name: "New Conflict Resolution",
-                  category: "Personal Development",
-                  date: "Oct 12, 2022",
-                  color: "bg-green-100",
-                },
-                {
-                  name: "GDPR Awareness",
-                  category: "Personal Development",
-                  date: "Oct 08, 2022",
-                  color: "bg-teal-100",
-                },
-                {
-                  name: "Test course 2",
-                  category: "Personal Development",
-                  date: "Oct 04, 2022",
-                  color: "bg-pink-100",
-                },
-              ].map((course, idx) => (
-                <div
-                  key={idx}
-                  className="py-3 border-b border-slate-100 last:border-0"
-                >
-                  <p className="font-semibold text-slate-900">{course.name}</p>
-                  <div className="mt-1 flex items-center justify-between">
-                    <div className="flex gap-2">
-                      <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded">
-                        {course.category}
-                      </span>
+            {dashboardAnalyticsError ? (
+              <p role="alert" className="text-sm text-rose-700">{dashboardAnalyticsError}</p>
+            ) : popularCourses.length ? (
+              <ol className="divide-y divide-slate-100">
+                {popularCourses.slice(0, 5).map((course) => (
+                  <li key={course.id} className="flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-slate-900">{course.title}</p>
+                      <p className="mt-1 text-xs capitalize text-slate-500">
+                        {course.status} · {course.instructor_name}
+                      </p>
                     </div>
-                    <p className="text-sm text-slate-500">{course.date}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
+                    <span className="shrink-0 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700">
+                      {formatDashboardCount(course.enrollment_count)} learners
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="text-sm text-slate-500">No course analytics are available yet.</p>
+            )}
           </div>
         </div>
 

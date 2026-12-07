@@ -21,6 +21,39 @@
   box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
 }
 
+.role-dashboard:not(.role-dashboard-dark) .dashboard-premium-panel {
+  border-color: #e2e8f0;
+  background-color: #fff;
+  box-shadow: 0 12px 30px rgb(15 23 42 / 7%);
+}
+
+.role-dashboard:not(.role-dashboard-dark) .dashboard-premium-panel:hover {
+  background-color: #fff;
+}
+
+.role-dashboard:not(.role-dashboard-dark) .dashboard-premium-panel .text-slate-100 {
+  color: #0f172a;
+}
+
+.role-dashboard:not(.role-dashboard-dark) .dashboard-premium-panel .text-slate-200,
+.role-dashboard:not(.role-dashboard-dark) .dashboard-premium-panel .text-slate-300 {
+  color: #334155;
+}
+
+.role-dashboard:not(.role-dashboard-dark) .dashboard-premium-panel .text-slate-400,
+.role-dashboard:not(.role-dashboard-dark) .dashboard-premium-panel .text-slate-500 {
+  color: #64748b;
+}
+
+.role-dashboard:not(.role-dashboard-dark) .dashboard-premium-panel .border-slate-700 {
+  border-color: #e2e8f0;
+}
+
+.role-dashboard:not(.role-dashboard-dark) .dashboard-premium-inset,
+.role-dashboard:not(.role-dashboard-dark) .dashboard-premium-panel .bg-slate-800 {
+  background-color: #f1f5f9;
+}
+
 :is(.role-dashboard-dark, .admin-dashboard-dark) .bg-white {
   background-color: #0f172a;
 }
